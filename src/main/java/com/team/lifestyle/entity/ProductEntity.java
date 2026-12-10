@@ -1,0 +1,48 @@
+package com.team.lifestyle.entity;
+
+import java.time.LocalDateTime;
+
+import com.team.lifestyle.enums.ProductSaleStatus;
+
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.SequenceGenerator;
+import jakarta.persistence.Table;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+
+@Entity
+@Getter
+@NoArgsConstructor
+@Table(name = "tblProduct")
+public class ProductEntity {
+
+    @Id
+    @SequenceGenerator(name = "seqProduct", sequenceName = "seqProduct", allocationSize = 1)
+    @GeneratedValue(generator = "seqProduct", strategy = GenerationType.SEQUENCE)
+    private Long productId;
+
+    private Long categoryId;
+
+    // 브랜드 (없을 수 있음). 필요할 때만 조회하도록 LAZY
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "brandId")
+    private BrandEntity brand;
+
+    private String productName;
+    private String description;
+    private Long basePrice;
+
+    @Enumerated(EnumType.STRING)
+    private ProductSaleStatus saleStatus;
+
+    private LocalDateTime createdAt;
+    private LocalDateTime updatedAt;
+}
