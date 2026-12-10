@@ -30,6 +30,9 @@ spring:
       max-request-size: 35MB
 
   ai:
+    model:
+      # 임베딩은 Gemini를 쓰므로 OpenAI 임베딩은 끔 (채팅은 그대로 OpenAI)
+      embedding: google-genai
     openai:
       api-key: ${OPENAI_API_KEY}
       chat:
@@ -37,8 +40,14 @@ spring:
         reasoning-effort: "none"
         temperature: 0.2
         max-completion-tokens: 1024
-      embedding:
-        model: ${OPENAI_EMBEDDING_MODEL:text-embedding-3-small}
+    google:
+      genai:
+        embedding:
+          api-key: ${GEMINI_API_KEY}
+          text:
+            model: ${GEMINI_EMBEDDING_MODEL:gemini-embedding-2}
+            # 기본 3072차원은 pgvector HNSW 한도(2000)를 넘어서 1536으로 줄임. vector_store의 vector(1536)과 같아야 함
+            dimensions: 1536
     vectorstore:
       type: pgvector
       pgvector:
