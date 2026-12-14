@@ -43,12 +43,12 @@ public class VirtualFittingController {
     @GetMapping("/{requestKey}")
     public ResponseEntity<VirtualFittingStatusDto> getFittingStatus(
             @AuthenticationPrincipal CustomOAuth2User user,
-            @PathVariable String taskId) {
+            @PathVariable("requestKey") String requestKey) {
 
     	//요청 조회
     	//결과 응답
     	
-    	VirtualFittingStatusDto status = virtualFittingService.getStatus(user.getMemberId(), taskId);
+    	VirtualFittingStatusDto status = virtualFittingService.getStatus(user.getMemberId(), requestKey);
     	 
         return ResponseEntity.ok(status);
     }
@@ -56,15 +56,13 @@ public class VirtualFittingController {
     @GetMapping("/{requestKey}/result")
     public ResponseEntity<byte[]> getFittingResult(
             @AuthenticationPrincipal CustomOAuth2User user,
-            @PathVariable String taskId) {
+            @PathVariable("requestKey") String requestKey) {
 
-		/*
-		 * var result = fittingService.takeResult(user.getMemberId(), taskId);
-		 * 
-		 * return ResponseEntity.ok() .contentType(result.mediaType())
-		 * .cacheControl(CacheControl.noStore()) .body(result.bytes());
-		 */
-    	return null;
+    	byte[] image = virtualFittingService.getResult(user.getMemberId(), requestKey);
+
+        return ResponseEntity.ok()
+                .contentType(MediaType.IMAGE_PNG)
+                .body(image);
     }
 	
 }

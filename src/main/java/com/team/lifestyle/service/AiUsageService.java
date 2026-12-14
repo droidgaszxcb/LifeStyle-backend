@@ -42,11 +42,15 @@ public class AiUsageService {
 	}
 
 	@Transactional
-	public void updateStatus(Long taskId, AiUsageStatus status) {
+	public boolean updateStatus(Long taskId, AiUsageStatus status) {
 		
 		Optional<AiUsageEntity> opt = aiUsageRepository.findById(taskId);
 
 		AiUsageEntity entity = opt.get();
+	    
+		if (!isInProgress(entity.getRequestStatus())) {
+		    return false;
+		}
 		
 	    entity.setRequestStatus(status.name());
 	    
@@ -54,6 +58,7 @@ public class AiUsageService {
 	        entity.setFinishedAt(LocalDateTime.now(ZoneId.of("Asia/Seoul")));
 	    }
 	    
+	    return true;
 	}
 
 	@Transactional(readOnly = true)
@@ -71,4 +76,31 @@ public class AiUsageService {
 	    
 	    return usage;
 	}
+	
+	
+	
+	@Transactional
+	public void fail(Long taskId, String errorCode, String message) {
+		
+	    AiUsageEntity entity = aiUsageRepository.findById(taskId)
+	            .orElseThrow(() -> new IllegalStateException("이용 기록을 찾을 수 없습니다: " + taskId));
+	    
+	    String status = entity.getRequestStatus();
+	    
+	    // 진행 상태만 실패 처리
+	    if (!isInProgress(entity.getRequestStatus())) {
+	        return;
+	    }
+	    
+	    entity.setRequestStatus(AiUsageStatus.FAILED.name());
+	    entity.setFinishedAt(LocalDateTime.now(ZoneId.of("Asia/Seoul")));
+	    entity.setQuotaCount((short) 0); // 차감 복구
+	    entity.setErrorCode(errorCode);
+	    entity.setErrorMessage(message == null ? null : message.substring(0, Math.min(message.length(), 500)));
+	}
+	
+	private boolean isInProgress(String status) {
+	    return AiUsageStatus.PENDING.name().equals(status) || AiUsageStatus.PROCESSING.name().equals(status);
+	}
+	
 }
