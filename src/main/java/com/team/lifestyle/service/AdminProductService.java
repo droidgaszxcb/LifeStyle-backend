@@ -16,6 +16,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.team.lifestyle.dto.AdminProductOptionDto;
+import com.team.lifestyle.dto.AdminProductStatusDto;
+import com.team.lifestyle.dto.AdminProductStatusRequest;
 import com.team.lifestyle.dto.AdminProductSummaryDto;
 import com.team.lifestyle.dto.AdminStockDto;
 import com.team.lifestyle.dto.AdminStockRequest;
@@ -40,7 +42,7 @@ import com.team.lifestyle.repository.SizeRepository;
 
 import lombok.RequiredArgsConstructor;
 
-// 관리자 상품 목록(F-ADM-02)·재고 관리(F-ADM-07)
+// 관리자 상품 목록(F-ADM-02)·판매 상태 변경과 삭제(F-ADM-06)·재고 관리(F-ADM-07)
 @Service
 @RequiredArgsConstructor
 public class AdminProductService {
@@ -55,6 +57,7 @@ public class AdminProductService {
     private final SizeRepository sizeRepository;
     private final CategoryRepository categoryRepository;
     private final ProductService productService;
+    private final VectorSyncMarker vectorSyncMarker;
 
     // ── 상품 목록 ──
 
@@ -175,6 +178,63 @@ public class AdminProductService {
                 .map(ProductEntity::getSaleStatus)
                 .orElse(null);
         return new AdminStockDto(optionId, productId, stock, optionStatus, productStatus);
+    }
+
+    // ── 판매 상태 변경·삭제 ──
+
+    // ON_SALE로 열었는데 살 수 있는 옵션이 없으면 SOLD_OUT이 된다 (응답의 saleStatus로 알 수 있다)
+    // SOLD_OUT은 재입고·주문 취소로 자동으로 풀린다. 계속 막아 두려면 STOPPED (명세 F-ADM-06)
+    @Transactional
+    public AdminProductStatusDto changeStatus(Long productId, AdminProductStatusRequest request) {
+        ProductSaleStatus target = parseTargetStatus(request == null ? null : request.saleStatus());
+
+        // 잠그는 순서는 항상 옵션 → 상품 (결제·재고 수정과 같은 순서)
+        if (target == ProductSaleStatus.ON_SALE
+                && productOptionRepository.findAllForUpdate(productId).stream().noneMatch(ProductOptionEntity::isPurchasable)) {
+            target = ProductSaleStatus.SOLD_OUT;
+        }
+        ProductEntity product = findForUpdate(productId);
+        ProductSaleStatus before = product.getSaleStatus();
+        if (before == target) {
+            return new AdminProductStatusDto(productId, target); // 이미 그 상태면 아무것도 바꾸지 않는다
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+        product.changeSaleStatus(target, now);
+        // 품절 상품은 벡터를 그대로 둔다 (AI 추천이 DB의 판매 상태를 다시 확인해서 뺀다)
+        if (target == ProductSaleStatus.STOPPED) {
+            vectorSyncMarker.markRemoved(productId, now);
+        } else if (before == ProductSaleStatus.STOPPED) {
+            vectorSyncMarker.markRestored(productId, now);
+        }
+        return new AdminProductStatusDto(productId, target);
+    }
+
+    // 소프트 삭제: 행은 남기고 판매 상태만 DELETED로 (주문·리뷰 기록 보존). 되돌리는 기능은 없다
+    @Transactional
+    public void delete(Long productId) {
+        ProductEntity product = findForUpdate(productId);
+        LocalDateTime now = LocalDateTime.now();
+        product.changeSaleStatus(ProductSaleStatus.DELETED, now);
+        vectorSyncMarker.markRemoved(productId, now);
+    }
+
+    // 없거나 이미 삭제된 상품이면 404
+    private ProductEntity findForUpdate(Long productId) {
+        return productRepository.findForUpdate(productId)
+                .filter(product -> product.getSaleStatus() != ProductSaleStatus.DELETED)
+                .orElseThrow(() -> new BusinessException(ErrorCode.PRODUCT_NOT_FOUND));
+    }
+
+    private ProductSaleStatus parseTargetStatus(String value) {
+        if (value == null || value.isBlank()) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "saleStatus", "바꿀 판매 상태를 보내 주세요.");
+        }
+        ProductSaleStatus target = parseSaleStatus(value);
+        if (target == ProductSaleStatus.DELETED) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "saleStatus", "삭제는 상품 삭제로만 할 수 있습니다.");
+        }
+        return target;
     }
 
     // 0 이상 정수만. 1.5·-1·빈 값은 400

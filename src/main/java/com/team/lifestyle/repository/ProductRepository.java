@@ -19,7 +19,7 @@ import jakarta.persistence.LockModeType;
 // 상품 목록 검색(필터)은 ProductQueryRepository(QueryDSL)에서 한다
 public interface ProductRepository extends JpaRepository<ProductEntity, Long> {
 
-    // 관리자 상품 이미지: 상품 행을 잠그고 읽는다. 같은 상품의 업로드·삭제가 동시에 와도 한 번에 하나씩 처리된다
+    // 관리자 상품 이미지·판매 상태·삭제: 상품 행을 잠그고 읽는다. 같은 상품의 작업이 동시에 와도 한 번에 하나씩 처리된다
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from ProductEntity p where p.productId = :productId")
     Optional<ProductEntity> findForUpdate(@Param("productId") Long productId);

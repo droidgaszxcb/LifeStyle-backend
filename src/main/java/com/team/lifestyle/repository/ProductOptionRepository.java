@@ -27,6 +27,12 @@ public interface ProductOptionRepository extends JpaRepository<ProductOptionEnti
     @Query("select o from ProductOptionEntity o where o.productOptionId = :optionId")
     Optional<ProductOptionEntity> findForUpdate(@Param("optionId") Long optionId);
 
+    // 관리자 판매 재개: 상품의 사용 중인 옵션을 모두 잠그고 읽는다 (재고를 확인하는 동안 재고가 바뀌지 않게)
+    // 옵션 번호 순서로 잠근다 → 결제·재고 수정과 같은 순서(옵션 → 상품)라 서로 기다리다 멈추지 않는다
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select o from ProductOptionEntity o where o.productId = :productId and o.enabled = 'Y' order by o.productOptionId")
+    List<ProductOptionEntity> findAllForUpdate(@Param("productId") Long productId);
+
     // 관리자 상품 목록: 상품별 재고 합계·옵션 수·품절 옵션 수 (삭제된 옵션 제외)
     @Query("select o.productId as productId, coalesce(sum(o.stock), 0) as totalStock, count(o) as optionCount, "
             + "count(case when o.optionStatus = :soldOut then 1 end) as soldOutCount "

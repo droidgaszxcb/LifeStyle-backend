@@ -32,6 +32,8 @@ import static org.mockito.Mockito.verify;
 
 import com.team.lifestyle.config.SecurityConfig;
 import com.team.lifestyle.dto.AdminProductImageRequest;
+import com.team.lifestyle.dto.AdminProductStatusDto;
+import com.team.lifestyle.dto.AdminProductStatusRequest;
 import com.team.lifestyle.dto.AdminStockDto;
 import com.team.lifestyle.dto.AdminStockRequest;
 import com.team.lifestyle.dto.CustomOAuth2User;
@@ -75,6 +77,11 @@ class AdminProductControllerTest {
         mockMvc.perform(multipart("/api/admin/products/7/images").with(oauth2Login().oauth2User(user(MemberRole.USER))).with(csrf()))
                 .andExpect(status().isForbidden());
         mockMvc.perform(delete("/api/admin/products/7/images/3").with(oauth2Login().oauth2User(user(MemberRole.USER))).with(csrf()))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(patch("/api/admin/products/7/status").with(oauth2Login().oauth2User(user(MemberRole.USER))).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"saleStatus\":\"STOPPED\"}"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(delete("/api/admin/products/7").with(oauth2Login().oauth2User(user(MemberRole.USER))).with(csrf()))
                 .andExpect(status().isForbidden());
         verifyNoInteractions(adminProductService, adminProductImageService);
     }
@@ -126,5 +133,21 @@ class AdminProductControllerTest {
         mockMvc.perform(delete("/api/admin/products/7/images/3").with(oauth2Login().oauth2User(user(MemberRole.ADMIN))).with(csrf()))
                 .andExpect(status().isNoContent());
         verify(adminProductImageService).delete(7L, 3L);
+    }
+
+    @Test
+    @DisplayName("판매 상태 변경 200, 상품 삭제 204")
+    void statusAndDelete() throws Exception {
+        when(adminProductService.changeStatus(7L, new AdminProductStatusRequest("ON_SALE")))
+                .thenReturn(new AdminProductStatusDto(7L, ProductSaleStatus.SOLD_OUT));
+        mockMvc.perform(patch("/api/admin/products/7/status").with(oauth2Login().oauth2User(user(MemberRole.ADMIN))).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"saleStatus\":\"ON_SALE\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.productId").value(7))
+                .andExpect(jsonPath("$.saleStatus").value("SOLD_OUT"));
+
+        mockMvc.perform(delete("/api/admin/products/7").with(oauth2Login().oauth2User(user(MemberRole.ADMIN))).with(csrf()))
+                .andExpect(status().isNoContent());
+        verify(adminProductService).delete(7L);
     }
 }

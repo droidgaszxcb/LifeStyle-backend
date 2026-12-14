@@ -45,4 +45,10 @@ public class ProductEntity {
 
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+
+    // 관리자 판매 상태 변경·삭제 (명세 F-ADM-06)
+    public void changeSaleStatus(ProductSaleStatus saleStatus, LocalDateTime now) {
+        this.saleStatus = saleStatus;
+        this.updatedAt = now;
+    }
 }

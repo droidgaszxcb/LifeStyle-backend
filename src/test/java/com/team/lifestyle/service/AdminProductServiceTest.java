@@ -1,10 +1,13 @@
 package com.team.lifestyle.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -19,12 +22,14 @@ import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 
+import com.team.lifestyle.dto.AdminProductStatusRequest;
 import com.team.lifestyle.dto.AdminProductSummaryDto;
 import com.team.lifestyle.dto.AdminStockDto;
 import com.team.lifestyle.dto.AdminStockRequest;
@@ -54,6 +59,7 @@ class AdminProductServiceTest {
     @Mock private SizeRepository sizeRepository;
     @Mock private CategoryRepository categoryRepository;
     @Mock private ProductService productService;
+    @Mock private VectorSyncMarker vectorSyncMarker;
 
     @InjectMocks
     private AdminProductService adminProductService;
@@ -180,5 +186,110 @@ class AdminProductServiceTest {
         when(productOptionRepository.findForUpdate(100L)).thenReturn(Optional.of(option(1, ProductOptionStatus.STOPPED, "N")));
         assertEquals(ErrorCode.OPTION_NOT_FOUND, assertThrows(BusinessException.class,
                 () -> adminProductService.changeStock(100L, new AdminStockRequest(BigDecimal.ONE, null))).getErrorCode());
+    }
+
+    // ── 판매 상태 변경·삭제 ──
+
+    private ProductEntity locked(ProductSaleStatus status) {
+        ProductEntity product = product(status);
+        when(productRepository.findForUpdate(7L)).thenReturn(Optional.of(product));
+        return product;
+    }
+
+    private ProductSaleStatus change(String status) {
+        return adminProductService.changeStatus(7L, new AdminProductStatusRequest(status)).saleStatus();
+    }
+
+    @Test
+    @DisplayName("판매중지: 상태와 수정 시각이 바뀌고 벡터 삭제로 표시한다")
+    void stop() {
+        ProductEntity product = locked(ProductSaleStatus.ON_SALE);
+
+        assertEquals(ProductSaleStatus.STOPPED, change("stopped"));
+
+        assertEquals(ProductSaleStatus.STOPPED, product.getSaleStatus());
+        assertNotNull(product.getUpdatedAt());
+        verify(vectorSyncMarker).markRemoved(eq(7L), any());
+    }
+
+    @Test
+    @DisplayName("판매 재개: 살 수 있는 옵션이 있으면 판매중, 벡터를 다시 만들도록 표시. 잠금은 옵션 → 상품 순서")
+    void reopen() {
+        when(productOptionRepository.findAllForUpdate(7L)).thenReturn(List.of(
+                option(0, ProductOptionStatus.SOLD_OUT, "Y"), option(2, ProductOptionStatus.ON_SALE, "Y")));
+        locked(ProductSaleStatus.STOPPED);
+
+        assertEquals(ProductSaleStatus.ON_SALE, change("ON_SALE"));
+
+        verify(vectorSyncMarker).markRestored(eq(7L), any());
+        InOrder order = inOrder(productOptionRepository, productRepository);
+        order.verify(productOptionRepository).findAllForUpdate(7L);
+        order.verify(productRepository).findForUpdate(7L);
+    }
+
+    @Test
+    @DisplayName("판매 재개: 재고가 없거나 판매중지 옵션뿐이면 품절이 된다 (벡터는 다시 만든다)")
+    void reopenWithoutStock() {
+        when(productOptionRepository.findAllForUpdate(7L)).thenReturn(List.of(
+                option(0, ProductOptionStatus.SOLD_OUT, "Y"), option(5, ProductOptionStatus.STOPPED, "Y")));
+        ProductEntity product = locked(ProductSaleStatus.STOPPED);
+
+        assertEquals(ProductSaleStatus.SOLD_OUT, change("ON_SALE"));
+
+        assertEquals(ProductSaleStatus.SOLD_OUT, product.getSaleStatus());
+        verify(vectorSyncMarker).markRestored(eq(7L), any());
+    }
+
+    @Test
+    @DisplayName("판매중 ↔ 품절은 벡터를 건드리지 않는다")
+    void soldOutKeepsVector() {
+        locked(ProductSaleStatus.ON_SALE);
+        assertEquals(ProductSaleStatus.SOLD_OUT, change("SOLD_OUT"));
+        when(productOptionRepository.findAllForUpdate(7L)).thenReturn(List.of(option(2, ProductOptionStatus.ON_SALE, "Y")));
+        locked(ProductSaleStatus.SOLD_OUT);
+        assertEquals(ProductSaleStatus.ON_SALE, change("ON_SALE"));
+        verifyNoInteractions(vectorSyncMarker);
+    }
+
+    @Test
+    @DisplayName("이미 그 상태면 아무것도 바꾸지 않는다 (수정 시각도 그대로)")
+    void sameStatus() {
+        ProductEntity product = locked(ProductSaleStatus.STOPPED);
+        assertEquals(ProductSaleStatus.STOPPED, change("STOPPED"));
+        assertNull(product.getUpdatedAt());
+        verifyNoInteractions(vectorSyncMarker);
+    }
+
+    @Test
+    @DisplayName("DELETED·없는 값·빈 값은 DB 조회 없이 400")
+    void invalidTarget() {
+        for (String bad : Arrays.asList("DELETED", "SELLING", " ", null)) {
+            BusinessException e = assertThrows(BusinessException.class, () -> change(bad));
+            assertEquals(ErrorCode.INVALID_INPUT, e.getErrorCode());
+            assertEquals("saleStatus", e.getErrors().get(0).field());
+        }
+        assertThrows(BusinessException.class, () -> adminProductService.changeStatus(7L, null));
+        verifyNoInteractions(productRepository, productOptionRepository);
+    }
+
+    @Test
+    @DisplayName("삭제: 행은 남기고 DELETED로, 벡터 삭제로 표시")
+    void deleteProduct() {
+        ProductEntity product = locked(ProductSaleStatus.SOLD_OUT);
+        adminProductService.delete(7L);
+        assertEquals(ProductSaleStatus.DELETED, product.getSaleStatus());
+        verify(vectorSyncMarker).markRemoved(eq(7L), any());
+        verify(productRepository, never()).delete(any());
+    }
+
+    @Test
+    @DisplayName("이미 삭제된 상품은 다시 삭제도, 상태 변경도 404")
+    void deletedProduct() {
+        locked(ProductSaleStatus.DELETED);
+        assertEquals(ErrorCode.PRODUCT_NOT_FOUND,
+                assertThrows(BusinessException.class, () -> adminProductService.delete(7L)).getErrorCode());
+        assertEquals(ErrorCode.PRODUCT_NOT_FOUND,
+                assertThrows(BusinessException.class, () -> change("STOPPED")).getErrorCode());
+        verifyNoInteractions(vectorSyncMarker);
     }
 }

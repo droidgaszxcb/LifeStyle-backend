@@ -18,6 +18,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.team.lifestyle.dto.AdminProductImageRequest;
 import com.team.lifestyle.dto.AdminProductOptionDto;
+import com.team.lifestyle.dto.AdminProductStatusDto;
+import com.team.lifestyle.dto.AdminProductStatusRequest;
 import com.team.lifestyle.dto.AdminProductSummaryDto;
 import com.team.lifestyle.dto.AdminStockDto;
 import com.team.lifestyle.dto.AdminStockRequest;
@@ -34,7 +36,7 @@ import lombok.RequiredArgsConstructor;
 @RestController
 @RequestMapping("/api/admin")
 @RequiredArgsConstructor
-@Tag(name = "관리자 - 상품", description = "상품 목록, 옵션별 재고 조회·수정, 상품 이미지 업로드·삭제 (ADMIN만)")
+@Tag(name = "관리자 - 상품", description = "상품 목록, 판매 상태 변경·삭제, 옵션별 재고 조회·수정, 상품 이미지 업로드·삭제 (ADMIN만)")
 public class AdminProductController {
 
     private final AdminProductService adminProductService;
@@ -52,6 +54,26 @@ public class AdminProductController {
             @RequestParam(name = "page", defaultValue = "1") int page,
             @RequestParam(name = "size", defaultValue = "20") int size) {
         return adminProductService.getProducts(saleStatus, categoryId, keyword, page, size);
+    }
+
+    @Operation(summary = "판매 상태 변경",
+            description = "{ saleStatus } = ON_SALE / SOLD_OUT / STOPPED (DELETED는 400, 상품 삭제로만). "
+                    + "ON_SALE로 열어도 살 수 있는 옵션이 없으면 SOLD_OUT으로 응답. 이미 그 상태면 그대로 200. "
+                    + "SOLD_OUT은 재입고하면 자동으로 풀리므로 계속 막아 두려면 STOPPED. "
+                    + "판매 중지는 AI 검색 벡터 삭제, 다시 열면 재생성 작업으로 표시. 없거나 삭제된 상품 404")
+    @PatchMapping("/products/{productId}/status")
+    public AdminProductStatusDto changeStatus(@PathVariable("productId") Long productId,
+            @RequestBody(required = false) AdminProductStatusRequest request) {
+        return adminProductService.changeStatus(productId, request);
+    }
+
+    @Operation(summary = "상품 삭제",
+            description = "소프트 삭제(판매 상태 = DELETED). 주문·리뷰 기록은 남고 쇼핑 화면에서 빠진다. 되돌릴 수 없음. "
+                    + "AI 검색 벡터도 삭제 작업으로 표시. 없거나 이미 삭제된 상품 404")
+    @DeleteMapping("/products/{productId}")
+    public ResponseEntity<Void> deleteProduct(@PathVariable("productId") Long productId) {
+        adminProductService.delete(productId);
+        return ResponseEntity.noContent().build();
     }
 
     @Operation(summary = "옵션별 재고 조회",
