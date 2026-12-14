@@ -15,4 +15,7 @@ public interface ProductImageRepository extends JpaRepository<ProductImageEntity
 
     // 상품 하나의 모든 이미지 (상품 상세용)
     List<ProductImageEntity> findByProductIdOrderBySortOrderAscProductImageIdAsc(Long productId);
+
+    // 같은 파일을 쓰는 다른 이미지가 있는지 (기존 상품은 대표 사진과 피팅 사진이 파일 하나를 같이 쓴다)
+    boolean existsByImagePathAndProductImageIdNot(String imagePath, Long productImageId);
 }

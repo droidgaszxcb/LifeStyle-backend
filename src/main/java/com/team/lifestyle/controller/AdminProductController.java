@@ -2,19 +2,28 @@ package com.team.lifestyle.controller;
 
 import java.util.List;
 
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.team.lifestyle.dto.AdminProductImageRequest;
 import com.team.lifestyle.dto.AdminProductOptionDto;
 import com.team.lifestyle.dto.AdminProductSummaryDto;
 import com.team.lifestyle.dto.AdminStockDto;
 import com.team.lifestyle.dto.AdminStockRequest;
 import com.team.lifestyle.dto.PageResponseDto;
+import com.team.lifestyle.dto.ProductDetailDto.ImageInfo;
+import com.team.lifestyle.service.AdminProductImageService;
 import com.team.lifestyle.service.AdminProductService;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -25,10 +34,11 @@ import lombok.RequiredArgsConstructor;
 @RestController
 @RequestMapping("/api/admin")
 @RequiredArgsConstructor
-@Tag(name = "관리자 - 상품", description = "상품 목록, 옵션별 재고 조회·수정 (ADMIN만)")
+@Tag(name = "관리자 - 상품", description = "상품 목록, 옵션별 재고 조회·수정, 상품 이미지 업로드·삭제 (ADMIN만)")
 public class AdminProductController {
 
     private final AdminProductService adminProductService;
+    private final AdminProductImageService adminProductImageService;
 
     @Operation(summary = "상품 목록",
             description = "saleStatus = ON_SALE / SOLD_OUT / STOPPED / DELETED (없으면 전부, 판매 중지·삭제 상품도 보임), "
@@ -60,5 +70,27 @@ public class AdminProductController {
     public AdminStockDto changeStock(@PathVariable("optionId") Long optionId,
             @RequestBody(required = false) AdminStockRequest request) {
         return adminProductService.changeStock(optionId, request);
+    }
+
+    @Operation(summary = "상품 이미지 업로드",
+            description = "multipart/form-data, 한 번에 1장: image(jpg·png·webp, 10MB 이하), "
+                    + "imageType = MAIN / DETAIL / FITTING / PLACEMENT, productColorId(FITTING은 필수), "
+                    + "productOptionId(PLACEMENT는 필수), sortOrder(DETAIL만, 없으면 맨 뒤). "
+                    + "상세 10장, 피팅 색상당 1장, 배치 옵션당 1장 초과 409. "
+                    + "대표는 교체할 때만 2장까지: 새 대표를 올리고 기존 대표를 삭제하면 새 대표로 바뀐다")
+    @PostMapping(value = "/products/{productId}/images", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ImageInfo> uploadImage(@PathVariable("productId") Long productId,
+            @ModelAttribute AdminProductImageRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(adminProductImageService.upload(productId, request));
+    }
+
+    @Operation(summary = "상품 이미지 삭제",
+            description = "DB와 파일을 같이 삭제 (다른 이미지가 같은 파일을 쓰면 파일은 남긴다). "
+                    + "하나뿐인 대표 이미지는 409, 이 상품의 이미지가 아니면 404")
+    @DeleteMapping("/products/{productId}/images/{imageId}")
+    public ResponseEntity<Void> deleteImage(@PathVariable("productId") Long productId,
+            @PathVariable("imageId") Long imageId) {
+        adminProductImageService.delete(productId, imageId);
+        return ResponseEntity.noContent().build();
     }
 }

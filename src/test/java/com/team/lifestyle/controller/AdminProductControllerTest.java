@@ -6,7 +6,9 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oauth2Login;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -20,6 +22,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -28,14 +31,18 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.verify;
 
 import com.team.lifestyle.config.SecurityConfig;
+import com.team.lifestyle.dto.AdminProductImageRequest;
 import com.team.lifestyle.dto.AdminStockDto;
 import com.team.lifestyle.dto.AdminStockRequest;
 import com.team.lifestyle.dto.CustomOAuth2User;
 import com.team.lifestyle.dto.OAuth2MemberDto;
+import com.team.lifestyle.dto.ProductDetailDto.ImageInfo;
 import com.team.lifestyle.enums.MemberRole;
 import com.team.lifestyle.enums.MemberStatus;
+import com.team.lifestyle.enums.ProductImageType;
 import com.team.lifestyle.enums.ProductOptionStatus;
 import com.team.lifestyle.enums.ProductSaleStatus;
+import com.team.lifestyle.service.AdminProductImageService;
 import com.team.lifestyle.service.AdminProductService;
 import com.team.lifestyle.service.CustomOAuth2LoginSuccessHandler;
 import com.team.lifestyle.service.CustomOAuth2UserService;
@@ -49,6 +56,7 @@ class AdminProductControllerTest {
     private MockMvc mockMvc;
 
     @MockitoBean private AdminProductService adminProductService;
+    @MockitoBean private AdminProductImageService adminProductImageService;
     @MockitoBean private CustomOAuth2UserService customOAuth2UserService;
     @MockitoBean private CustomOAuth2LoginSuccessHandler customOAuth2LoginSuccessHandler;
 
@@ -64,7 +72,11 @@ class AdminProductControllerTest {
         mockMvc.perform(patch("/api/admin/options/1/stock").with(oauth2Login().oauth2User(user(MemberRole.USER))).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content("{\"stock\":1}"))
                 .andExpect(status().isForbidden());
-        verifyNoInteractions(adminProductService);
+        mockMvc.perform(multipart("/api/admin/products/7/images").with(oauth2Login().oauth2User(user(MemberRole.USER))).with(csrf()))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(delete("/api/admin/products/7/images/3").with(oauth2Login().oauth2User(user(MemberRole.USER))).with(csrf()))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(adminProductService, adminProductImageService);
     }
 
     @Test
@@ -82,5 +94,37 @@ class AdminProductControllerTest {
         verify(adminProductService).changeStock(eq(100L), sent.capture());
         assertEquals(0, new BigDecimal("1.5").compareTo(sent.getValue().stock()));
         assertEquals(3, sent.getValue().expectedStock());
+    }
+
+    @Test
+    @DisplayName("이미지 업로드: multipart 칸을 요청 객체로 받고 201, 숫자 칸에 글자가 오면 400")
+    void uploadImage() throws Exception {
+        when(adminProductImageService.upload(eq(7L), any()))
+                .thenReturn(new ImageInfo(99L, ProductImageType.FITTING, "/images/products/7/a.jpg", 11L, null, 1));
+        MockMultipartFile file = new MockMultipartFile("image", "a.jpg", "image/jpeg", new byte[] { 1, 2 });
+
+        mockMvc.perform(multipart("/api/admin/products/7/images").file(file).param("imageType", "FITTING").param("productColorId", "11")
+                .with(oauth2Login().oauth2User(user(MemberRole.ADMIN))).with(csrf()))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.productImageId").value(99))
+                .andExpect(jsonPath("$.imageUrl").value("/images/products/7/a.jpg"));
+        ArgumentCaptor<AdminProductImageRequest> sent = ArgumentCaptor.forClass(AdminProductImageRequest.class);
+        verify(adminProductImageService).upload(eq(7L), sent.capture());
+        assertEquals("FITTING", sent.getValue().getImageType());
+        assertEquals(11L, sent.getValue().getProductColorId());
+        assertEquals(2, sent.getValue().getImage().getSize());
+
+        mockMvc.perform(multipart("/api/admin/products/7/images").file(file).param("imageType", "FITTING").param("productColorId", "abc")
+                .with(oauth2Login().oauth2User(user(MemberRole.ADMIN))).with(csrf()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("productColorId"));
+    }
+
+    @Test
+    @DisplayName("이미지 삭제: 204")
+    void deleteImage() throws Exception {
+        mockMvc.perform(delete("/api/admin/products/7/images/3").with(oauth2Login().oauth2User(user(MemberRole.ADMIN))).with(csrf()))
+                .andExpect(status().isNoContent());
+        verify(adminProductImageService).delete(7L, 3L);
     }
 }

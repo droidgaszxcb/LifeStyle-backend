@@ -2,8 +2,10 @@ package com.team.lifestyle.repository;
 
 import java.time.LocalDateTime;
 import java.util.Collection;
+import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -12,8 +14,15 @@ import com.team.lifestyle.entity.ProductEntity;
 import com.team.lifestyle.enums.ProductOptionStatus;
 import com.team.lifestyle.enums.ProductSaleStatus;
 
+import jakarta.persistence.LockModeType;
+
 // 상품 목록 검색(필터)은 ProductQueryRepository(QueryDSL)에서 한다
 public interface ProductRepository extends JpaRepository<ProductEntity, Long> {
+
+    // 관리자 상품 이미지: 상품 행을 잠그고 읽는다. 같은 상품의 업로드·삭제가 동시에 와도 한 번에 하나씩 처리된다
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select p from ProductEntity p where p.productId = :productId")
+    Optional<ProductEntity> findForUpdate(@Param("productId") Long productId);
 
     // 주문 취소: 품절(SOLD_OUT)이었던 상품을 다시 판매중(ON_SALE)으로. 판매중지·삭제 상품은 건드리지 않는다
     @Modifying(flushAutomatically = true, clearAutomatically = true)
