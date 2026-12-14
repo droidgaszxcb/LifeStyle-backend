@@ -47,7 +47,7 @@ public class OpenAiFittingClient implements VirtualFittingClient {
 	private Path productImageDir;
 
 	@Override
-	public byte[] generate(Path personImagePath, List<VirtualFittingInfoDto> items) {
+	public FittingResult generate(Path personImagePath, List<VirtualFittingInfoDto> items) {
 
 		// 의류 정보 조회
 		// ai 전달
@@ -95,7 +95,11 @@ public class OpenAiFittingClient implements VirtualFittingClient {
                     .flatMap(com.openai.models.images.Image::b64Json)
                     .orElseThrow(() -> new IllegalStateException("결과 이미지가 없습니다."));
 
-            return Base64.getDecoder().decode(b64);
+			byte[] result = Base64.getDecoder().decode(b64);
+			Long inputTokens = response.usage().map(u -> u.inputTokens()).orElse(null);
+			Long outputTokens = response.usage().map(u -> u.outputTokens()).orElse(null);
+			
+            return new FittingResult(result, inputTokens, outputTokens);
             
 		} catch (IOException e) {
 			throw new UncheckedIOException("피팅 이미지를 읽지 못했습니다.", e);

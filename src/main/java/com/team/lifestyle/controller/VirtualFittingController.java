@@ -11,12 +11,17 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.util.WebUtils;
 
 import com.team.lifestyle.dto.CustomOAuth2User;
 import com.team.lifestyle.dto.VirtualFittingRequest;
 import com.team.lifestyle.dto.VirtualFittingStatusDto;
+import com.team.lifestyle.enums.AiUsageStatus;
+import com.team.lifestyle.exception.BusinessException;
+import com.team.lifestyle.exception.ErrorCode;
 import com.team.lifestyle.service.VirtualFittingService;
 
+import jakarta.servlet.http.HttpSession;
 import lombok.RequiredArgsConstructor;
 
 @RestController
@@ -24,20 +29,39 @@ import lombok.RequiredArgsConstructor;
 @RequestMapping("/api/fittings")
 public class VirtualFittingController {
 
+	private static final String VIRTUAL_REQUESTING = "VIRTUAL_REQUESTING";
+	
 	private final VirtualFittingService virtualFittingService;
 	
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<VirtualFittingStatusDto> requestFitting(
             @AuthenticationPrincipal CustomOAuth2User user,
-            @ModelAttribute VirtualFittingRequest request) {
+            @ModelAttribute VirtualFittingRequest request,
+            HttpSession session
+    		) {
 
     	//회원 이력 조회(가상 피팅 이용 수 체크용)
     	//가상 피팅 처리 시작
     	//응답 반환
     	
-    	VirtualFittingStatusDto accepted = virtualFittingService.createFittingTask(user.getMemberId(), request);
+    	//세션 잠금 처리
+    	synchronized (WebUtils.getSessionMutex(session)) {
+    		
+            if (session.getAttribute(VIRTUAL_REQUESTING) != null) {
+                throw new BusinessException(ErrorCode.AI_REQUEST_IN_PROGRESS);
+            }
+            
+            session.setAttribute(VIRTUAL_REQUESTING, true);
+        }
     	
-        return ResponseEntity.accepted().body(accepted);
+    	try {
+    		VirtualFittingStatusDto accepted = virtualFittingService.createFittingTask(user.getMemberId(), request);
+    	
+    		return ResponseEntity.accepted().body(accepted);
+    	} finally {
+    		//세션 잠금 해제
+            session.removeAttribute(VIRTUAL_REQUESTING);
+        }
     }
 
     @GetMapping("/{requestKey}")

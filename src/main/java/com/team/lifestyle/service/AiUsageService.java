@@ -1,5 +1,6 @@
 package com.team.lifestyle.service;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.Optional;
@@ -14,6 +15,7 @@ import com.team.lifestyle.enums.AiUsageStatus;
 import com.team.lifestyle.exception.BusinessException;
 import com.team.lifestyle.exception.ErrorCode;
 import com.team.lifestyle.repository.AiUsageRepository;
+import com.team.lifestyle.repository.MemberRepository;
 
 import lombok.RequiredArgsConstructor;
 
@@ -22,6 +24,9 @@ import lombok.RequiredArgsConstructor;
 public class AiUsageService {
 
 	private final AiUsageRepository aiUsageRepository;
+	private final MemberRepository memberRepository;
+	
+	private static final long VIRTUAL_TIMEOUT_SECONDS = 120;
 	
 	public void validateFittingAvailability(Long memberId) {
 		
@@ -33,12 +38,31 @@ public class AiUsageService {
 		
 	}
 
+	@Transactional
 	public Long createFittingUsage(AiUsageEntity usageEntity) {
 		
-		
-		AiUsageEntity entity = aiUsageRepository.save(usageEntity);
-		
-		return entity.getAiUsageId();
+	    Long memberId = usageEntity.getMemberId();
+
+	    // 1. db 락
+	    memberRepository.findByIdForUpdate(memberId)
+	            .orElseThrow(() -> new BusinessException(ErrorCode.MEMBER_NOT_FOUND));
+
+	    // 2. 120초 지난 요청 정리
+	    LocalDateTime now = LocalDateTime.now(ZoneId.of("Asia/Seoul"));
+	    aiUsageRepository.failTimedOutRequests(memberId, now.minusSeconds(VIRTUAL_TIMEOUT_SECONDS), now);
+
+	    // 3. 진행중인 피팅 확인
+	    if (aiUsageRepository.countInProgress(memberId) > 0) {
+	        throw new BusinessException(ErrorCode.AI_REQUEST_IN_PROGRESS);
+	    }
+
+	    // 4. 한도 확인
+	    if (aiUsageRepository.getUsedCount(memberId, AiFeatureType.FITTING.name()) >= 5) {
+	        throw new BusinessException(ErrorCode.AI_USAGE_LIMIT_EXCEEDED);
+	    }
+
+	    // 5. 저장
+	    return aiUsageRepository.save(usageEntity).getAiUsageId();
 	}
 
 	@Transactional
@@ -101,6 +125,40 @@ public class AiUsageService {
 	
 	private boolean isInProgress(String status) {
 	    return AiUsageStatus.PENDING.name().equals(status) || AiUsageStatus.PROCESSING.name().equals(status);
+	}
+	
+	
+	@Transactional
+	public void saveCall(Long requestUsageId, 
+				LocalDateTime callStartedAt,
+				Long inputTokens, 
+				Long outputTokens,
+				AiUsageStatus status, 
+				String errorCode, 
+				String errorMessage) {
+
+	    AiUsageEntity request = aiUsageRepository.findById(requestUsageId)
+	            .orElseThrow(() -> new IllegalStateException("이용 기록을 찾을 수 없습니다: " + requestUsageId));
+
+	    AiUsageEntity call = AiUsageEntity.builder()
+	            .memberId(request.getMemberId())
+	            .featureType(request.getFeatureType())
+	            .requestKey(request.getRequestKey())
+	            .modelName(request.getModelName())
+	            .entryType("CALL")
+	            .attemptNo(1)
+	            .quotaCount((short) 0)			// 한도는 REQUEST 행
+	            .requestStatus(status.name())
+	            .requestedAt(callStartedAt)		// 호출 시작 시각
+	            .finishedAt(LocalDateTime.now(ZoneId.of("Asia/Seoul")))
+	            .inputTokens(inputTokens == null ? null : BigDecimal.valueOf(inputTokens))
+	            .outputTokens(outputTokens == null ? null : BigDecimal.valueOf(outputTokens))
+	            .errorCode(errorCode)
+	            .errorMessage(errorMessage == null ? null
+	                    : errorMessage.substring(0, Math.min(errorMessage.length(), 500)))
+	            .build();
+
+	    aiUsageRepository.save(call);
 	}
 	
 }

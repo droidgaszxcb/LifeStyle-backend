@@ -29,6 +29,7 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
 import com.team.lifestyle.ai.VirtualFittingClient;
+import com.team.lifestyle.ai.VirtualFittingClient.FittingResult;
 import com.team.lifestyle.dto.AiUsageDto;
 import com.team.lifestyle.dto.VirtualFittingInfoDto;
 import com.team.lifestyle.dto.VirtualFittingRequest;
@@ -88,21 +89,28 @@ public class VirtualFittingService {
 								.requestKey(requestKey)
 								.entryType("REQUEST")
 								.attemptNo(0)
-								.requestStatus("PENDING")
+								.requestStatus(AiUsageStatus.PENDING.name())
 								.quotaCount((short) 1)
 								.requestedAt(LocalDateTime.now(ZoneId.of("Asia/Seoul")))
 								.modelName(imageModelName)
 								.build();
 
-		Long taskId = aiUsageService.createFittingUsage(usage);
-
+		Long taskId;
+		
+	    try {
+	        taskId = aiUsageService.createFittingUsage(usage);
+	    } catch (RuntimeException e) {
+	        deleteTempFiles(requestKey);   // 접수 실패 → 저장한 사진 삭제
+	        throw e;
+	    }
+		
 		// 5. 가상 피팅 진행
-		fittingExecutor.execute(() -> runFittingTask(taskId, personImagePath, items));
+		fittingExecutor.execute(() -> runFittingTask(taskId, requestKey, personImagePath, items));
 
 		// 6. 접수 상태 반환
 		VirtualFittingStatusDto response = new VirtualFittingStatusDto();
 		response.setRequestKey(requestKey);
-		response.setStatus("PENDING");
+		response.setStatus(usage.getRequestStatus());
 
 		return response;
 	}
@@ -231,42 +239,63 @@ public class VirtualFittingService {
 		return list;
 	}
 
-	private void runFittingTask(Long taskId, Path personImagePath, List<VirtualFittingInfoDto> items) {
+	private void runFittingTask(Long taskId, String requestKey, Path personImagePath, List<VirtualFittingInfoDto> items) {
 
 		try {
 			// 작업 상태 PROCESSING 변경
 			if (!aiUsageService.updateStatus(taskId, AiUsageStatus.PROCESSING)) {
-				deleteTaskFiles(taskId, personImagePath);
+				deleteTempFiles(taskId, requestKey);
 				return;
 			}
 
-			// 이미지 생성 시작
-			byte[] result = client.generate(personImagePath, items);
+	        // 이미지 생성 전(호출 시작 시각 기록)
+	        LocalDateTime callStartedAt = LocalDateTime.now(ZoneId.of("Asia/Seoul"));
+	        FittingResult result;
 
-			// 결과 이미지를 검증하고 비공개 저장소에 저장
-			saveResultImage(taskId, result);
+	        try {
+	        	// 이미지 생성 시작
+	            result = client.generate(personImagePath, items);
+	        } catch (RuntimeException e) {
+	            recordCall(taskId, callStartedAt, null, AiUsageStatus.FAILED, e);   // 실패한 호출 기록
+	            throw e;
+	        }
+	        
+	        recordCall(taskId, callStartedAt, result, AiUsageStatus.COMPLETED, null);   // 성공한 호출 기록
+	        
+			// 결과 이미지 검증하고 임시 저장
+			saveResultImage(taskId, result.image());
 
 			// 작업 상태 COMPLETED 변경
 			if (!aiUsageService.updateStatus(taskId, AiUsageStatus.COMPLETED)) {
-				deleteTaskFiles(taskId, personImagePath);
+				deleteTempFiles(taskId, requestKey);
 			}
 
 		} catch (Exception e) {
 			log.error("가상 피팅 처리 실패. aiUsageId={}", taskId, e);
 			aiUsageService.fail(taskId, "runFittingTask: " + e.getClass().getSimpleName(), e.getMessage());
-			deleteTaskFiles(taskId, personImagePath);
+			deleteTempFiles(taskId, requestKey);
 		}
 	}
 
-	private void deleteTaskFiles(Long taskId, Path personImagePath) {
-		try {
-			Files.deleteIfExists(personImagePath);
-			Files.deleteIfExists(resultPath(taskId));
-		} catch (IOException e) {
-			log.warn("가상 피팅 실패 파일 삭제 실패. aiUsageId={}", taskId, e);
-		}
+	// AiUsage CALL 행 기록
+	private void recordCall(Long taskId, 
+				LocalDateTime callStartedAt, 
+				FittingResult result,
+				AiUsageStatus status, 
+				Exception error) {
+	    try {
+	        aiUsageService.saveCall(taskId, 
+	        		callStartedAt,												//requestedAt
+	                result == null ? null : result.inputTokens(),				//input token
+	                result == null ? null : result.outputTokens(),				//output token
+	                status,
+	                error == null ? null : error.getClass().getSimpleName(),	//error code
+	                error == null ? null : error.getMessage());					//error message
+	    } catch (Exception e) {
+	        log.warn("AI 호출 기록 저장 실패. aiUsageId={}", taskId, e);
+	    }
 	}
-
+	
 	private void saveResultImage(Long taskId, byte[] result) {
 
 		if (result == null || result.length == 0) {
@@ -310,26 +339,31 @@ public class VirtualFittingService {
 			throw new UncheckedIOException("결과 이미지를 읽지 못했습니다.", e);
 		}
 
-		deleteTempFiles(usage);
+		deleteTempFiles(usage.getAiUsageId(), requestKey);
 
 		return image;
 	}
-
-	private void deleteTempFiles(AiUsageEntity usage) {
-		try {
-			// 가상 피팅 결과 사진 삭제
-			Files.deleteIfExists(resultPath(usage.getAiUsageId()));
-
-			// 가상 피팅에 활용한 유저 전신 이미지 삭제
-			try (DirectoryStream<Path> files = Files.newDirectoryStream(fittingTempDir,
-					"person-" + usage.getRequestKey() + ".*")) {
-				for (Path file : files) {
-					Files.deleteIfExists(file);
-				}
-			}
-		} catch (IOException e) {
-			log.warn("가상 피팅 임시 파일 삭제 실패. aiUsageId={}", usage.getAiUsageId(), e);
-		}
+	
+	// 임시 파일 삭제(사용자 전신 이미지)
+	private void deleteTempFiles(String requestKey) {
+	    try (DirectoryStream<Path> files =
+	                 Files.newDirectoryStream(fittingTempDir, "person-" + requestKey + ".*")) {
+	        for (Path file : files) {
+	            Files.deleteIfExists(file);
+	        }
+	    } catch (IOException e) {
+	        log.warn("가상 피팅 인물 사진 삭제 실패. requestKey={}", requestKey, e);
+	    }
+	}
+	
+	// 임시 파일 삭제(사용자 전신 이미지 + 가상 피팅 결과 이미지)
+	private void deleteTempFiles(Long aiUsageId, String requestKey) {
+	    try {
+	        Files.deleteIfExists(resultPath(aiUsageId));
+	    } catch (IOException e) {
+	        log.warn("가상 피팅 결과 파일 삭제 실패. aiUsageId={}", aiUsageId, e);
+	    }
+	    deleteTempFiles(requestKey);
 	}
 
 	private Path resultPath(Long aiUsageId) {

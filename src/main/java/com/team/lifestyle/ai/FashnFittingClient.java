@@ -15,7 +15,7 @@ import com.team.lifestyle.dto.VirtualFittingRequest;
 public class FashnFittingClient implements VirtualFittingClient{
 
 	@Override
-	public byte[] generate(Path personImagePath, List<VirtualFittingInfoDto> items) {
+	public FittingResult generate(Path personImagePath, List<VirtualFittingInfoDto> items) {
 		// TODO Auto-generated method stub
 		return null;
 	}
