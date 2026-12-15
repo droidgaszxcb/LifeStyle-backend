@@ -23,6 +23,18 @@ public interface ProductTagRepository extends JpaRepository<ProductTagEntity, Lo
             + "where p.productId = pt.productId and pt.tagId = :tagId and p.saleStatus <> :deleted")
     long countProducts(@Param("tagId") Long tagId, @Param("deleted") ProductSaleStatus deleted);
 
+    // 여러 상품의 사용 중인 태그 이름을 한 번에 (상품 카드의 #태그). 순서는 상세 API와 같이 분류 → 태그 번호
+    @Query("select pt.productId as productId, t.tagName as tagName from ProductTagEntity pt, TagEntity t "
+            + "where t.tagId = pt.tagId and pt.productId in :productIds and t.enabled = 'Y' "
+            + "order by pt.productId, t.tagGroupId, t.tagId")
+    List<ProductTagName> findEnabledTagNames(@Param("productIds") List<Long> productIds);
+
+    interface ProductTagName {
+        Long getProductId();
+
+        String getTagName();
+    }
+
     interface TagUsage {
         Long getTagId();
 
