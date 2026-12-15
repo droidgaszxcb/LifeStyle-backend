@@ -36,4 +36,11 @@ public class FurnitureSpecEntity {
         entity.heightMm = heightMm;
         return entity;
     }
+
+    // 관리자 상품 수정 (명세 F-ADM-05)
+    public void change(BigDecimal widthMm, BigDecimal depthMm, BigDecimal heightMm) {
+        this.widthMm = widthMm;
+        this.depthMm = depthMm;
+        this.heightMm = heightMm;
+    }
 }

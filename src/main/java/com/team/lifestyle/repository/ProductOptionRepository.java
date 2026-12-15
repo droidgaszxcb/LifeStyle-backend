@@ -21,6 +21,9 @@ public interface ProductOptionRepository extends JpaRepository<ProductOptionEnti
     // enabled = 'Y'인 옵션만 (삭제된 옵션 제외)
     List<ProductOptionEntity> findByProductIdAndEnabledOrderByProductOptionIdAsc(Long productId, String enabled);
 
+    // 관리자 상품 수정: 지운 옵션(enabled='N')까지 모두. 같은 이름의 옵션을 되살리거나 이름 겹침을 확인할 때
+    List<ProductOptionEntity> findByProductIdOrderByProductOptionIdAsc(Long productId);
+
     // 관리자 재고 수정: 옵션 행을 잠그고 읽는다 (SELECT ... FOR UPDATE)
     // 결제의 재고 빼기(deductStock)도 같은 행을 UPDATE하므로, 둘이 동시에 오면 한쪽이 끝날 때까지 기다린다
     @Lock(LockModeType.PESSIMISTIC_WRITE)

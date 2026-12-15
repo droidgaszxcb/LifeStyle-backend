@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -33,7 +34,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.verify;
 
 import com.team.lifestyle.config.SecurityConfig;
-import com.team.lifestyle.dto.AdminProductCreatedDto;
+import com.team.lifestyle.dto.AdminProductSavedDto;
 import com.team.lifestyle.dto.AdminProductImageRequest;
 import com.team.lifestyle.dto.AdminProductRequest;
 import com.team.lifestyle.dto.AdminProductStatusDto;
@@ -92,6 +93,9 @@ class AdminProductControllerTest {
         mockMvc.perform(post("/api/admin/products").with(oauth2Login().oauth2User(user(MemberRole.USER))).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isForbidden());
+        mockMvc.perform(put("/api/admin/products/7").with(oauth2Login().oauth2User(user(MemberRole.USER))).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isForbidden());
         verifyNoInteractions(adminProductService, adminProductImageService, adminProductWriteService);
     }
 
@@ -147,8 +151,8 @@ class AdminProductControllerTest {
     @Test
     @DisplayName("상품 등록: JSON을 그대로 서비스에 넘기고 201 + 번호들, 숫자 자리에 글자가 오면 400")
     void createProduct() throws Exception {
-        when(adminProductWriteService.create(any())).thenReturn(new AdminProductCreatedDto(226L, ProductSaleStatus.ON_SALE,
-                List.of(new AdminProductCreatedDto.Color(31L, "블랙")), List.of(new AdminProductCreatedDto.Option(610L, "블랙 / M"))));
+        when(adminProductWriteService.create(any())).thenReturn(new AdminProductSavedDto(226L, ProductSaleStatus.ON_SALE,
+                List.of(new AdminProductSavedDto.Color(31L, "블랙")), List.of(new AdminProductSavedDto.Option(610L, "블랙 / M", 1, null))));
 
         mockMvc.perform(post("/api/admin/products").with(oauth2Login().oauth2User(user(MemberRole.ADMIN))).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content("""
@@ -171,6 +175,22 @@ class AdminProductControllerTest {
                 .contentType(MediaType.APPLICATION_JSON).content("{ \"categoryId\": \"abc\" }"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_INPUT"));
+    }
+
+    @Test
+    @DisplayName("상품 수정: 200, 옵션 번호·보던 재고·상태를 그대로 서비스에 넘긴다")
+    void updateProduct() throws Exception {
+        when(adminProductWriteService.update(eq(7L), any())).thenReturn(new AdminProductSavedDto(7L, ProductSaleStatus.SOLD_OUT, List.of(), List.of()));
+
+        mockMvc.perform(put("/api/admin/products/7").with(oauth2Login().oauth2User(user(MemberRole.ADMIN))).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("""
+                        { "categoryId": 4, "options": [{ "optionId": 701, "stock": 3, "expectedStock": 5, "optionStatus": "STOPPED" }] }"""))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.saleStatus").value("SOLD_OUT"));
+        ArgumentCaptor<AdminProductRequest> sent = ArgumentCaptor.forClass(AdminProductRequest.class);
+        verify(adminProductWriteService).update(eq(7L), sent.capture());
+        AdminProductRequest.OptionItem option = sent.getValue().options().get(0);
+        assertEquals(List.of(701L, 5, "STOPPED"), List.of(option.optionId(), option.expectedStock(), option.optionStatus()));
     }
 
     @Test

@@ -66,4 +66,15 @@ public class ProductEntity {
         entity.updatedAt = now;
         return entity;
     }
+
+    // 관리자 상품 수정 (명세 F-ADM-05). 판매 상태는 changeSaleStatus로 따로 바꾼다
+    public void edit(Long categoryId, BrandEntity brand, String productName, String description, long basePrice,
+            LocalDateTime now) {
+        this.categoryId = categoryId;
+        this.brand = brand;
+        this.productName = productName;
+        this.description = description;
+        this.basePrice = basePrice;
+        this.updatedAt = now;
+    }
 }

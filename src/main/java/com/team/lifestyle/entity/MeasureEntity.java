@@ -36,4 +36,9 @@ public class MeasureEntity {
         entity.measureValue = measureValue;
         return entity;
     }
+
+    // 관리자 상품 수정 (명세 F-ADM-05)
+    public void changeValue(BigDecimal measureValue) {
+        this.measureValue = measureValue;
+    }
 }

@@ -56,9 +56,9 @@ public class ProductOptionEntity {
         }
     }
 
-    // 관리자 상품 등록 (명세 F-ADM-03). 재고가 0이면 품절로 시작한다
+    // 관리자 상품 등록 (명세 F-ADM-03)·수정 때 새 옵션. wanted = 관리자가 고른 상태 (null이면 판매)
     public static ProductOptionEntity create(Long productId, Long productColorId, Long sizeId, String optionName,
-            long priceAdjustment, int stock) {
+            long priceAdjustment, int stock, ProductOptionStatus wanted) {
         ProductOptionEntity entity = new ProductOptionEntity();
         entity.productId = productId;
         entity.productColorId = productColorId;
@@ -66,8 +66,38 @@ public class ProductOptionEntity {
         entity.optionName = optionName;
         entity.priceAdjustment = priceAdjustment;
         entity.stock = stock;
-        entity.optionStatus = stock > 0 ? ProductOptionStatus.ON_SALE : ProductOptionStatus.SOLD_OUT;
+        entity.optionStatus = statusFor(wanted, stock);
         entity.enabled = "Y";
         return entity;
+    }
+
+    // 관리자 상품 수정 (명세 F-ADM-05): 이미 있는 옵션 고치기. 지웠던 옵션을 같은 이름으로 다시 쓰면 되살린다
+    public void edit(Long productColorId, Long sizeId, String optionName, long priceAdjustment, int stock,
+            ProductOptionStatus wanted) {
+        this.productColorId = productColorId;
+        this.sizeId = sizeId;
+        this.optionName = optionName;
+        this.priceAdjustment = priceAdjustment;
+        this.stock = stock;
+        this.optionStatus = statusFor(wanted, stock);
+        this.enabled = "Y";
+    }
+
+    // 관리자 상품 수정에서 빠진 옵션: 실제로 지우지 않는다 (주문·장바구니 기록 보존)
+    public void disable() {
+        this.enabled = "N";
+    }
+
+    // 판매 중지를 고르면 중지, 아니면 재고가 있으면 판매·없으면 품절
+    private static ProductOptionStatus statusFor(ProductOptionStatus wanted, int stock) {
+        if (wanted == ProductOptionStatus.STOPPED) {
+            return ProductOptionStatus.STOPPED;
+        }
+        return stock > 0 ? ProductOptionStatus.ON_SALE : ProductOptionStatus.SOLD_OUT;
+    }
+
+    // 관리자 상품 수정: 옵션 이름을 맞바꿀 때 잠깐 쓰는 임시 이름 (같은 트랜잭션 안에서 바로 진짜 이름으로 바뀐다)
+    public void rename(String optionName) {
+        this.optionName = optionName;
     }
 }

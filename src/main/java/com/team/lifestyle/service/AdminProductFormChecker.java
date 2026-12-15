@@ -29,6 +29,7 @@ import com.team.lifestyle.entity.MaterialEntity;
 import com.team.lifestyle.entity.SizeEntity;
 import com.team.lifestyle.entity.TagEntity;
 import com.team.lifestyle.entity.TagGroupEntity;
+import com.team.lifestyle.enums.ProductOptionStatus;
 import com.team.lifestyle.exception.BusinessException;
 import com.team.lifestyle.exception.ErrorCode;
 import com.team.lifestyle.repository.BrandRepository;
@@ -41,7 +42,8 @@ import com.team.lifestyle.repository.TagRepository;
 
 import lombok.RequiredArgsConstructor;
 
-// 관리자 상품 입력 검사 (명세 F-ADM-03). 저장은 하지 않고 읽기만 한다
+// 관리자 상품 입력 검사 (등록 F-ADM-03, 수정 F-ADM-05). 저장은 하지 않고 읽기만 한다
+// DB의 지금 상품과 비교해야 하는 검사(옵션이 이 상품의 것인지 등)는 AdminProductWriteService가 한다
 // 틀린 곳을 첫 번째에서 멈추지 않고 모두 모아서 400 하나로 알려 준다 (긴 입력 화면을 여러 번 고쳐 보내지 않게)
 // 예외: 카테고리가 틀리면 의류인지 가구인지 몰라 나머지를 검사할 수 없으므로 바로 400
 @Component
@@ -77,7 +79,8 @@ class AdminProductFormChecker {
     private final TagGroupRepository tagGroupRepository;
     private final CategoryTagGroupRepository categoryTagGroupRepository;
 
-    AdminProductForm check(AdminProductRequest request) {
+    // update = 수정이면 true (옵션 1개 이상 필수, optionId 허용, 이미 있는 옵션의 재고·이름은 생략 가능)
+    AdminProductForm check(AdminProductRequest request, boolean update) {
         if (request == null) {
             throw new BusinessException(ErrorCode.INVALID_INPUT, "categoryId", "상품 정보를 보내 주세요.");
         }
@@ -98,11 +101,14 @@ class AdminProductFormChecker {
         List<String> colors = colors(request.colors(), furniture, errors);
         List<AdminProductForm.Material> materials = materials(request.materials(), furniture, usableCategoryIds, errors);
         List<Long> tagIds = tags(request.tagIds(), category.getCategoryId(), usableCategoryIds, errors);
-        List<AdminProductForm.Option> options = options(request.options(), colors, furniture, errors);
-        List<AdminProductForm.Measure> measures = measures(request.measures(), request.options(), furniture, errors);
+        List<AdminProductForm.Option> options = options(request.options(), colors, furniture, update, errors);
+        unusedColors(colors, options, errors);
+        List<AdminProductForm.Measure> measures = request.measures() == null ? (update ? null : List.of())
+                : measures(request.measures(), request.options(), furniture, errors);
 
         errors.throwIfAny();
-        return new AdminProductForm(category.getCategoryId(), brand, name, description, basePrice, colors, materials,
+        return new AdminProductForm(category.getCategoryId(), group.getCategoryId(), brand, name, description, basePrice,
+                colors, materials,
                 tagIds, options, measures);
     }
 
@@ -245,15 +251,20 @@ class AdminProductFormChecker {
 
     // ── 옵션 ──
 
-    private List<AdminProductForm.Option> options(List<OptionItem> raw, List<String> colors, boolean furniture, Errors errors) {
+    private List<AdminProductForm.Option> options(List<OptionItem> raw, List<String> colors, boolean furniture,
+            boolean update, Errors errors) {
         if (size(raw) == 0) {
+            if (update) {
+                errors.add("options", "옵션을 1개 이상 보내 주세요. 빠진 옵션은 삭제됩니다.");
+                return List.of();
+            }
             if (furniture) {
                 errors.add("options", "가구는 옵션마다 가로·깊이·높이가 필요합니다. 옵션을 1개 이상 보내 주세요.");
                 return List.of();
             }
             // 선택지가 없는 의류: 색상마다 기본 옵션 하나. 재고는 0(품절)으로 시작하고 재고 관리에서 채운다
             return colors.stream()
-                    .map(color -> new AdminProductForm.Option(color, null, optionName(color, null), 0, 0, null))
+                    .map(color -> new AdminProductForm.Option(null, color, null, optionName(color, null), 0, 0, null, null, null))
                     .toList();
         }
         Map<Long, SizeEntity> sizes = findAll(raw, OptionItem::sizeId, sizeRepository::findAllById, SizeEntity::getSizeId);
@@ -261,6 +272,7 @@ class AdminProductFormChecker {
         List<AdminProductForm.Option> options = new ArrayList<>();
         Set<String> names = new HashSet<>();
         Set<String> colorAndSizes = new HashSet<>();
+        Set<Long> optionIds = new HashSet<>();
         for (int i = 0; i < raw.size(); i++) {
             String field = "options[" + i + "]";
             OptionItem item = raw.get(i);
@@ -268,14 +280,28 @@ class AdminProductFormChecker {
                 errors.add(field, "옵션 정보를 보내 주세요.");
                 continue;
             }
+            Long optionId = item.optionId();
+            if (optionId != null && !update) {
+                errors.add(field + ".optionId", "등록할 때는 옵션 번호를 보내지 않습니다.");
+            } else if (optionId != null && !optionIds.add(optionId)) {
+                errors.add(field + ".optionId", "같은 옵션이 두 번 들어 있습니다.");
+            }
+            boolean existing = update && optionId != null;
             String color = optionColor(item.color(), colors, field + ".color", errors);
             SizeEntity size = optionSize(item.sizeId(), sizes, furniture, field + ".sizeId", errors);
             AdminProductForm.Spec spec = spec(item.furnitureSpec(), furniture, field + ".furnitureSpec", errors);
             Long priceAdjustment = item.priceAdjustment() == null ? Long.valueOf(0)
                     : integer(item.priceAdjustment(), field + ".priceAdjustment", "추가 금액", BigDecimal.ZERO, MAX_PRICE, errors);
-            Long stock = integer(item.stock(), field + ".stock", "재고", BigDecimal.ZERO, MAX_STOCK, errors);
+            // 이미 있는 옵션은 재고를 안 보내면 그대로 둔다 (재고는 주문으로도 바뀌므로)
+            Long stock = existing && item.stock() == null ? null
+                    : integer(item.stock(), field + ".stock", "재고", BigDecimal.ZERO, MAX_STOCK, errors);
+            if (item.expectedStock() != null && item.expectedStock() < 0) {
+                errors.add(field + ".expectedStock", "보던 재고는 0 이상이어야 합니다.");
+            }
+            ProductOptionStatus status = optionStatus(item.optionStatus(), field + ".optionStatus", errors);
 
-            String name = item.optionName() == null || item.optionName().isBlank() ? optionName(color, size)
+            String name = item.optionName() == null || item.optionName().isBlank()
+                    ? (existing ? null : optionName(color, size))
                     : text(item.optionName(), field + ".optionName", "옵션 이름", MAX_OPTION_NAME, errors);
             // 의류는 색상 + 사이즈가 같으면 이름이 달라도 같은 옵션이다 (가구는 색이 같아도 규격이 다를 수 있다)
             if (size != null && !colorAndSizes.add(color + "|" + size.getSizeId())) {
@@ -284,12 +310,39 @@ class AdminProductFormChecker {
                 errors.add(field + ".optionName", "옵션 이름이 겹칩니다: " + name); // DB의 UNIQUE(productId, optionName)
             }
 
-            if (priceAdjustment != null && stock != null) {
-                options.add(new AdminProductForm.Option(color, size == null ? null : size.getSizeId(), name,
-                        priceAdjustment, stock.intValue(), spec));
+            if (priceAdjustment != null && (stock != null || existing)) {
+                options.add(new AdminProductForm.Option(optionId, color, size == null ? null : size.getSizeId(), name,
+                        priceAdjustment, stock == null ? null : stock.intValue(), item.expectedStock(), status, spec));
             }
         }
         return options;
+    }
+
+    // 관리자가 고를 수 있는 옵션 상태: 판매 / 판매 중지. 품절은 재고로 정해진다
+    private ProductOptionStatus optionStatus(String raw, String field, Errors errors) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String value = raw.strip().toUpperCase();
+        if (value.equals(ProductOptionStatus.ON_SALE.name()) || value.equals(ProductOptionStatus.STOPPED.name())) {
+            return ProductOptionStatus.valueOf(value);
+        }
+        errors.add(field, "ON_SALE(판매) 또는 STOPPED(판매 중지)만 고를 수 있습니다. 품절은 재고가 0이면 자동입니다.");
+        return null;
+    }
+
+    // 모든 색상은 옵션 하나 이상이 써야 한다 (옵션 없는 색상은 화면에서 고를 수 없는 빈 색상이 된다)
+    private void unusedColors(List<String> colors, List<AdminProductForm.Option> options, Errors errors) {
+        if (options.isEmpty()) {
+            return; // 옵션 쪽 오류가 이미 있다
+        }
+        Set<String> used = options.stream().map(AdminProductForm.Option::color).filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        for (int i = 0; i < colors.size(); i++) {
+            if (!used.contains(colors.get(i))) {
+                errors.add("colors[" + i + "]", "이 색상을 쓰는 옵션이 없습니다: " + colors.get(i));
+            }
+        }
     }
 
     // 옵션의 색상은 이 상품의 색상 중 하나여야 한다. 상품 색상이 하나뿐이면 생략해도 그 색상으로 채운다

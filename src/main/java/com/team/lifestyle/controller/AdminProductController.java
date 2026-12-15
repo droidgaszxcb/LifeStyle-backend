@@ -11,12 +11,13 @@ import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.team.lifestyle.dto.AdminProductCreatedDto;
+import com.team.lifestyle.dto.AdminProductSavedDto;
 import com.team.lifestyle.dto.AdminProductImageRequest;
 import com.team.lifestyle.dto.AdminProductOptionDto;
 import com.team.lifestyle.dto.AdminProductRequest;
@@ -39,7 +40,7 @@ import lombok.RequiredArgsConstructor;
 @RestController
 @RequestMapping("/api/admin")
 @RequiredArgsConstructor
-@Tag(name = "관리자 - 상품", description = "상품 목록·등록, 판매 상태 변경·삭제, 옵션별 재고 조회·수정, 상품 이미지 업로드·삭제 (ADMIN만)")
+@Tag(name = "관리자 - 상품", description = "상품 목록·등록·수정, 판매 상태 변경·삭제, 옵션별 재고 조회·수정, 상품 이미지 업로드·삭제 (ADMIN만)")
 public class AdminProductController {
 
     private final AdminProductService adminProductService;
@@ -67,8 +68,21 @@ public class AdminProductController {
                     + "카테고리의 필수 분류마다 태그 1개 이상. 재고가 모두 0이면 SOLD_OUT으로 등록. "
                     + "틀린 곳은 errors에 모두 담아 400. 이미지는 등록 후 상품 이미지 업로드로")
     @PostMapping("/products")
-    public ResponseEntity<AdminProductCreatedDto> createProduct(@RequestBody(required = false) AdminProductRequest request) {
+    public ResponseEntity<AdminProductSavedDto> createProduct(@RequestBody(required = false) AdminProductRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(adminProductWriteService.create(request));
+    }
+
+    @Operation(summary = "상품 수정",
+            description = "등록과 같은 본문. 색상·소재·태그는 보낸 목록으로 전체 교체, measures는 안 보내면 그대로. "
+                    + "options: optionId가 있으면 그 옵션 수정(색상·사이즈는 못 바꿈, stock 생략 시 그대로, "
+                    + "expectedStock이 지금 재고와 다르면 409), 없으면 새 옵션. 빠진 옵션은 enabled='N'. "
+                    + "optionStatus = ON_SALE / STOPPED (재고 0이면 SOLD_OUT). 의류↔가구로는 카테고리 변경 불가. "
+                    + "사진이 있는 색상·옵션을 빼면 400 (사진 먼저 삭제). 살 수 있는 옵션이 없어지면 품절, 생기면 품절 해제. "
+                    + "이름·설명·카테고리·브랜드·소재·태그가 바뀌면 벡터 재생성 표시. 없거나 삭제된 상품 404")
+    @PutMapping("/products/{productId}")
+    public AdminProductSavedDto updateProduct(@PathVariable("productId") Long productId,
+            @RequestBody(required = false) AdminProductRequest request) {
+        return adminProductWriteService.update(productId, request);
     }
 
     @Operation(summary = "판매 상태 변경",

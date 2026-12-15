@@ -34,6 +34,20 @@ public class VectorSyncMarker {
                 .executeUpdate();
     }
 
+    // 상품 수정: 임베딩 대상 정보가 바뀐 상품의 벡터를 다시 만들도록 표시 (줄이 없거나 삭제 작업이면 그대로)
+    public int markUpdated(Long productId, LocalDateTime now) {
+        return entityManager.createNativeQuery("""
+                UPDATE tblVectorSync
+                   SET operationType = CASE WHEN syncStatus = 'DONE' THEN 'UPDATE' ELSE operationType END,
+                       syncStatus = 'PENDING', retryCount = 0, sourceVersion = sourceVersion + 1,
+                       errorMessage = NULL, nextRetryAt = NULL, updatedAt = :now
+                 WHERE productId = :productId AND operationType <> 'DELETE'
+                """)
+                .setParameter("productId", productId)
+                .setParameter("now", now)
+                .executeUpdate();
+    }
+
     // 이 태그가 붙은 상품(삭제된 상품 제외)의 벡터를 다시 만들도록 표시. 표시한 줄 수를 돌려준다
     public int markProductsWithTag(Long tagId, LocalDateTime now) {
         return entityManager.createNativeQuery("""

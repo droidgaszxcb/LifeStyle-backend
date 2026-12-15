@@ -34,4 +34,9 @@ public class ProductMaterialEntity {
         entity.materialRatio = materialRatio;
         return entity;
     }
+
+    // 관리자 상품 수정 (명세 F-ADM-05)
+    public void changeRatio(BigDecimal materialRatio) {
+        this.materialRatio = materialRatio;
+    }
 }
