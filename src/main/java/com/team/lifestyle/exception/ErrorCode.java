@@ -46,7 +46,9 @@ public enum ErrorCode {
 	ORDER_NOT_FOUND(HttpStatus.NOT_FOUND, "주문을 찾을 수 없습니다."),
 	ORDER_NOT_CANCELABLE(HttpStatus.CONFLICT, "주문 완료 상태에서만 취소할 수 있습니다."),
 	ORDER_STATUS_NOT_CHANGEABLE(HttpStatus.CONFLICT, "지금 주문 상태에서는 처리할 수 없습니다."),
-	DUPLICATE_ORDER_REQUEST(HttpStatus.CONFLICT, "이미 다른 내용으로 처리된 주문 요청입니다. 주문서를 다시 열어 주세요.");
+	DUPLICATE_ORDER_REQUEST(HttpStatus.CONFLICT, "이미 다른 내용으로 처리된 주문 요청입니다. 주문서를 다시 열어 주세요."),
+	// 회원가입: 이 소셜 계정은 이미 가입됨 (프론트 SignupPage가 이 코드로 "다시 로그인" 안내)
+	ALREADY_SIGNED_UP(HttpStatus.CONFLICT, "이미 가입된 소셜 계정입니다. 다시 로그인해 주세요.");
 
 	private final HttpStatus status;
 	private final String message;

@@ -30,6 +30,7 @@ import com.team.lifestyle.enums.MemberStatus;
 import com.team.lifestyle.repository.MemberRepository;
 import com.team.lifestyle.service.CustomOAuth2LoginSuccessHandler;
 import com.team.lifestyle.service.CustomOAuth2UserService;
+import com.team.lifestyle.service.MemberService;
 import com.team.lifestyle.service.MyInfoService;
 
 // 실제 보안 설정 + MemberStatusFilter: 로그인해 있던 회원이 정지·탈퇴되면 다음 요청에서 세션이 끊기는지
@@ -43,6 +44,7 @@ class MemberStatusFilterTest {
 
     @MockitoBean private MemberRepository memberRepository;
     @MockitoBean private MyInfoService myInfoService;
+    @MockitoBean private MemberService memberService; // MemberController(회원가입)가 쓴다
     @MockitoBean private CustomOAuth2UserService customOAuth2UserService;
     @MockitoBean private CustomOAuth2LoginSuccessHandler customOAuth2LoginSuccessHandler;
 

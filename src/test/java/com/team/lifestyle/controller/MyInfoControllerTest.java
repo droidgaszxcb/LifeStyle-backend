@@ -41,6 +41,7 @@ import com.team.lifestyle.exception.BusinessException;
 import com.team.lifestyle.exception.ErrorCode;
 import com.team.lifestyle.service.CustomOAuth2LoginSuccessHandler;
 import com.team.lifestyle.service.CustomOAuth2UserService;
+import com.team.lifestyle.service.MemberService;
 import com.team.lifestyle.service.MyInfoService;
 
 // 내 정보: 실제 보안 설정으로 로그인·CSRF, 수정 뒤 세션 닉네임 갱신, 탈퇴 뒤 세션 종료 확인 (DB 없음)
@@ -53,6 +54,7 @@ class MyInfoControllerTest {
     private MockMvc mockMvc;
 
     @MockitoBean private MyInfoService myInfoService;
+    @MockitoBean private MemberService memberService; // MemberController(회원가입)가 쓴다
     @MockitoBean private CustomOAuth2UserService customOAuth2UserService;
     @MockitoBean private CustomOAuth2LoginSuccessHandler customOAuth2LoginSuccessHandler;
 
