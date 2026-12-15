@@ -1,6 +1,7 @@
 package com.team.lifestyle.service;
 
 import java.time.LocalDateTime;
+import java.util.UUID;
 
 import org.springframework.stereotype.Component;
 
@@ -10,13 +11,28 @@ import jakarta.persistence.PersistenceContext;
 // 상품의 임베딩 대상 정보(이름·설명·소재·태그 등)가 바뀌었을 때 "벡터를 다시 만들어야 함"으로 표시한다
 // tblVectorSync는 상품당 한 줄(UNIQUE productId). 실제 임베딩·재시도는 벡터 동기화 기능(F-DAT)이 맡는다
 // - 이미 줄이 있는 상품만: PENDING으로 돌리고 sourceVersion을 올린다 (처리하는 쪽이 최신 원본인지 확인하는 번호)
-// - 줄이 없는 상품은 아직 임베딩 전이라 건드리지 않는다 (기존 상품 일괄 임베딩 F-DAT-05가 "기록 없는 상품"을 처리)
+// - 새로 등록한 상품은 markCreated가 줄을 만든다
+// - 줄이 없는 상품(더미 데이터)은 아직 임베딩 전이라 건드리지 않는다 (기존 상품 일괄 임베딩 F-DAT-05가 "기록 없는 상품"을 처리)
 // - 삭제 작업(DELETE)이 걸린 상품은 태그가 바뀌어도 그대로 둔다 (판매 중지·삭제로 벡터에서 뺀 상품)
 @Component
 public class VectorSyncMarker {
 
     @PersistenceContext
     private EntityManager entityManager;
+
+    // 상품 등록: 벡터를 처음 만들도록 새 줄을 넣는다. vectorSyncId는 DB 기본값(시퀀스)이 채운다
+    // documentKey는 벡터 문서 번호. 한 번 정하면 바뀌지 않아서 수정·재생성 때 같은 문서를 덮어쓸 수 있다
+    public void markCreated(Long productId, LocalDateTime now) {
+        entityManager.createNativeQuery("""
+                INSERT INTO tblVectorSync
+                       (productId, documentKey, operationType, syncStatus, retryCount, sourceVersion, updatedAt)
+                VALUES (:productId, :documentKey, 'CREATE', 'PENDING', 0, 1, :now)
+                """)
+                .setParameter("productId", productId)
+                .setParameter("documentKey", UUID.randomUUID().toString())
+                .setParameter("now", now)
+                .executeUpdate();
+    }
 
     // 이 태그가 붙은 상품(삭제된 상품 제외)의 벡터를 다시 만들도록 표시. 표시한 줄 수를 돌려준다
     public int markProductsWithTag(Long tagId, LocalDateTime now) {

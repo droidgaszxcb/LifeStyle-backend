@@ -121,9 +121,9 @@ public class AdminProductService {
         Map<Long, String> colorNames = productColorRepository.findByProductIdOrderByProductColorIdAsc(productId).stream()
                 .collect(Collectors.toMap(ProductColorEntity::getProductColorId, ProductColorEntity::getColorName));
         List<Long> sizeIds = options.stream().map(ProductOptionEntity::getSizeId).filter(Objects::nonNull).distinct().toList();
-        Map<Long, String> sizeNames = sizeIds.isEmpty() ? Map.of()
-                : sizeRepository.findAllById(sizeIds).stream()
-                        .collect(Collectors.toMap(SizeEntity::getSizeId, SizeEntity::getSizeName));
+        // 가구는 사이즈가 없어 get(null)을 하게 된다. Map.of()는 null 조회에서 예외가 나므로 쓰지 않는다
+        Map<Long, String> sizeNames = sizeRepository.findAllById(sizeIds).stream()
+                .collect(Collectors.toMap(SizeEntity::getSizeId, SizeEntity::getSizeName));
 
         return options.stream()
                 .map(o -> new AdminProductOptionDto(

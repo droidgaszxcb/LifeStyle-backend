@@ -51,4 +51,19 @@ public class ProductEntity {
         this.saleStatus = saleStatus;
         this.updatedAt = now;
     }
+
+    // 관리자 상품 등록 (명세 F-ADM-03)
+    public static ProductEntity create(Long categoryId, BrandEntity brand, String productName, String description,
+            long basePrice, ProductSaleStatus saleStatus, LocalDateTime now) {
+        ProductEntity entity = new ProductEntity();
+        entity.categoryId = categoryId;
+        entity.brand = brand;
+        entity.productName = productName;
+        entity.description = description;
+        entity.basePrice = basePrice;
+        entity.saleStatus = saleStatus;
+        entity.createdAt = now;
+        entity.updatedAt = now;
+        return entity;
+    }
 }

@@ -16,8 +16,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.team.lifestyle.dto.AdminProductCreatedDto;
 import com.team.lifestyle.dto.AdminProductImageRequest;
 import com.team.lifestyle.dto.AdminProductOptionDto;
+import com.team.lifestyle.dto.AdminProductRequest;
 import com.team.lifestyle.dto.AdminProductStatusDto;
 import com.team.lifestyle.dto.AdminProductStatusRequest;
 import com.team.lifestyle.dto.AdminProductSummaryDto;
@@ -27,6 +29,7 @@ import com.team.lifestyle.dto.PageResponseDto;
 import com.team.lifestyle.dto.ProductDetailDto.ImageInfo;
 import com.team.lifestyle.service.AdminProductImageService;
 import com.team.lifestyle.service.AdminProductService;
+import com.team.lifestyle.service.AdminProductWriteService;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -36,11 +39,12 @@ import lombok.RequiredArgsConstructor;
 @RestController
 @RequestMapping("/api/admin")
 @RequiredArgsConstructor
-@Tag(name = "관리자 - 상품", description = "상품 목록, 판매 상태 변경·삭제, 옵션별 재고 조회·수정, 상품 이미지 업로드·삭제 (ADMIN만)")
+@Tag(name = "관리자 - 상품", description = "상품 목록·등록, 판매 상태 변경·삭제, 옵션별 재고 조회·수정, 상품 이미지 업로드·삭제 (ADMIN만)")
 public class AdminProductController {
 
     private final AdminProductService adminProductService;
     private final AdminProductImageService adminProductImageService;
+    private final AdminProductWriteService adminProductWriteService;
 
     @Operation(summary = "상품 목록",
             description = "saleStatus = ON_SALE / SOLD_OUT / STOPPED / DELETED (없으면 전부, 판매 중지·삭제 상품도 보임), "
@@ -54,6 +58,17 @@ public class AdminProductController {
             @RequestParam(name = "page", defaultValue = "1") int page,
             @RequestParam(name = "size", defaultValue = "20") int size) {
         return adminProductService.getProducts(saleStatus, categoryId, keyword, page, size);
+    }
+
+    @Operation(summary = "상품 등록",
+            description = "하위 카테고리(티셔츠·소파 등)에 등록. 색상·옵션·소재·태그·실측을 한 번에 저장하고 하나라도 틀리면 아무것도 저장하지 않는다. "
+                    + "의류: colors 1개 이상, 소재 ratio 합계 100, 옵션마다 sizeId(옵션이 없으면 재고 0인 기본 옵션 생성). "
+                    + "가구: 옵션 1개 이상 + 옵션마다 furnitureSpec(mm), 소재 ratio 없이. "
+                    + "카테고리의 필수 분류마다 태그 1개 이상. 재고가 모두 0이면 SOLD_OUT으로 등록. "
+                    + "틀린 곳은 errors에 모두 담아 400. 이미지는 등록 후 상품 이미지 업로드로")
+    @PostMapping("/products")
+    public ResponseEntity<AdminProductCreatedDto> createProduct(@RequestBody(required = false) AdminProductRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(adminProductWriteService.create(request));
     }
 
     @Operation(summary = "판매 상태 변경",

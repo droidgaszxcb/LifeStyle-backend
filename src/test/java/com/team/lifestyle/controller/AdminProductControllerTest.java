@@ -10,10 +10,12 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -31,7 +33,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.verify;
 
 import com.team.lifestyle.config.SecurityConfig;
+import com.team.lifestyle.dto.AdminProductCreatedDto;
 import com.team.lifestyle.dto.AdminProductImageRequest;
+import com.team.lifestyle.dto.AdminProductRequest;
 import com.team.lifestyle.dto.AdminProductStatusDto;
 import com.team.lifestyle.dto.AdminProductStatusRequest;
 import com.team.lifestyle.dto.AdminStockDto;
@@ -46,6 +50,7 @@ import com.team.lifestyle.enums.ProductOptionStatus;
 import com.team.lifestyle.enums.ProductSaleStatus;
 import com.team.lifestyle.service.AdminProductImageService;
 import com.team.lifestyle.service.AdminProductService;
+import com.team.lifestyle.service.AdminProductWriteService;
 import com.team.lifestyle.service.CustomOAuth2LoginSuccessHandler;
 import com.team.lifestyle.service.CustomOAuth2UserService;
 
@@ -59,6 +64,7 @@ class AdminProductControllerTest {
 
     @MockitoBean private AdminProductService adminProductService;
     @MockitoBean private AdminProductImageService adminProductImageService;
+    @MockitoBean private AdminProductWriteService adminProductWriteService;
     @MockitoBean private CustomOAuth2UserService customOAuth2UserService;
     @MockitoBean private CustomOAuth2LoginSuccessHandler customOAuth2LoginSuccessHandler;
 
@@ -83,7 +89,10 @@ class AdminProductControllerTest {
                 .andExpect(status().isForbidden());
         mockMvc.perform(delete("/api/admin/products/7").with(oauth2Login().oauth2User(user(MemberRole.USER))).with(csrf()))
                 .andExpect(status().isForbidden());
-        verifyNoInteractions(adminProductService, adminProductImageService);
+        mockMvc.perform(post("/api/admin/products").with(oauth2Login().oauth2User(user(MemberRole.USER))).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(adminProductService, adminProductImageService, adminProductWriteService);
     }
 
     @Test
@@ -133,6 +142,35 @@ class AdminProductControllerTest {
         mockMvc.perform(delete("/api/admin/products/7/images/3").with(oauth2Login().oauth2User(user(MemberRole.ADMIN))).with(csrf()))
                 .andExpect(status().isNoContent());
         verify(adminProductImageService).delete(7L, 3L);
+    }
+
+    @Test
+    @DisplayName("상품 등록: JSON을 그대로 서비스에 넘기고 201 + 번호들, 숫자 자리에 글자가 오면 400")
+    void createProduct() throws Exception {
+        when(adminProductWriteService.create(any())).thenReturn(new AdminProductCreatedDto(226L, ProductSaleStatus.ON_SALE,
+                List.of(new AdminProductCreatedDto.Color(31L, "블랙")), List.of(new AdminProductCreatedDto.Option(610L, "블랙 / M"))));
+
+        mockMvc.perform(post("/api/admin/products").with(oauth2Login().oauth2User(user(MemberRole.ADMIN))).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("""
+                        { "categoryId": 4, "productName": "티셔츠", "basePrice": 1000.5, "colors": ["블랙"], "tagIds": [1, 6],
+                          "materials": [{ "materialId": 1, "ratio": 100 }],
+                          "options": [{ "color": "블랙", "sizeId": 2, "stock": 1.5 }],
+                          "measures": [{ "sizeId": 2, "items": [{ "measureCode": "CHEST", "measureValue": 53.5 }] }] }"""))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.productId").value(226))
+                .andExpect(jsonPath("$.colors[0].productColorId").value(31))
+                .andExpect(jsonPath("$.options[0].optionId").value(610));
+        ArgumentCaptor<AdminProductRequest> sent = ArgumentCaptor.forClass(AdminProductRequest.class);
+        verify(adminProductWriteService).create(sent.capture());
+        assertEquals(new BigDecimal("1000.5"), sent.getValue().basePrice()); // 소수를 잘라 받지 않는다
+        assertEquals(new BigDecimal("1.5"), sent.getValue().options().get(0).stock());
+        assertEquals(List.of(1L, 6L), sent.getValue().tagIds());
+        assertEquals("CHEST", sent.getValue().measures().get(0).items().get(0).measureCode());
+
+        mockMvc.perform(post("/api/admin/products").with(oauth2Login().oauth2User(user(MemberRole.ADMIN))).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{ \"categoryId\": \"abc\" }"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"));
     }
 
     @Test

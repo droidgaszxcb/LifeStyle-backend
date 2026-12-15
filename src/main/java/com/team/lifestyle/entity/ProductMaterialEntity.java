@@ -25,4 +25,13 @@ public class ProductMaterialEntity {
     private Long materialId;
     private Long productId;
     private BigDecimal materialRatio;
+
+    // 관리자 상품 등록 (명세 F-ADM-03)
+    public static ProductMaterialEntity create(Long productId, Long materialId, BigDecimal materialRatio) {
+        ProductMaterialEntity entity = new ProductMaterialEntity();
+        entity.productId = productId;
+        entity.materialId = materialId;
+        entity.materialRatio = materialRatio;
+        return entity;
+    }
 }

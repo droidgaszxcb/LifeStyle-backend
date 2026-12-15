@@ -26,4 +26,14 @@ public class FurnitureSpecEntity {
     private BigDecimal widthMm;
     private BigDecimal depthMm;
     private BigDecimal heightMm;
+
+    // 관리자 상품 등록 (명세 F-ADM-03)
+    public static FurnitureSpecEntity create(Long productOptionId, BigDecimal widthMm, BigDecimal depthMm, BigDecimal heightMm) {
+        FurnitureSpecEntity entity = new FurnitureSpecEntity();
+        entity.productOptionId = productOptionId;
+        entity.widthMm = widthMm;
+        entity.depthMm = depthMm;
+        entity.heightMm = heightMm;
+        return entity;
+    }
 }

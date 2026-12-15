@@ -55,4 +55,19 @@ public class ProductOptionEntity {
             this.optionStatus = ProductOptionStatus.ON_SALE;
         }
     }
+
+    // 관리자 상품 등록 (명세 F-ADM-03). 재고가 0이면 품절로 시작한다
+    public static ProductOptionEntity create(Long productId, Long productColorId, Long sizeId, String optionName,
+            long priceAdjustment, int stock) {
+        ProductOptionEntity entity = new ProductOptionEntity();
+        entity.productId = productId;
+        entity.productColorId = productColorId;
+        entity.sizeId = sizeId;
+        entity.optionName = optionName;
+        entity.priceAdjustment = priceAdjustment;
+        entity.stock = stock;
+        entity.optionStatus = stock > 0 ? ProductOptionStatus.ON_SALE : ProductOptionStatus.SOLD_OUT;
+        entity.enabled = "Y";
+        return entity;
+    }
 }

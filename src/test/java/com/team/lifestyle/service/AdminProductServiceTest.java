@@ -29,6 +29,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 
+import com.team.lifestyle.dto.AdminProductOptionDto;
 import com.team.lifestyle.dto.AdminProductStatusRequest;
 import com.team.lifestyle.dto.AdminProductSummaryDto;
 import com.team.lifestyle.dto.AdminStockDto;
@@ -76,6 +77,19 @@ class AdminProductServiceTest {
 
     private void productAfter(ProductSaleStatus status) {
         when(productRepository.findById(7L)).thenReturn(Optional.of(product(status)));
+    }
+
+    @Test
+    @DisplayName("옵션별 재고: 가구처럼 사이즈·색상이 없는 옵션도 조회된다 (이름만 null)")
+    void getOptionsWithoutSize() {
+        productAfter(ProductSaleStatus.ON_SALE);
+        when(productOptionRepository.findByProductIdAndEnabledOrderByProductOptionIdAsc(7L, "Y"))
+                .thenReturn(List.of(option(3, ProductOptionStatus.ON_SALE, "Y")));
+
+        AdminProductOptionDto result = adminProductService.getOptions(7L).get(0);
+        assertNull(result.sizeName());
+        assertNull(result.colorName());
+        assertEquals(30000L, result.price());
     }
 
     // ── 목록 ──
