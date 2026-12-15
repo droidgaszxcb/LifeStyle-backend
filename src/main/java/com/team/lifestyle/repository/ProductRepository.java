@@ -12,6 +12,7 @@ import org.springframework.data.repository.query.Param;
 
 import com.team.lifestyle.dto.FittingProductDto;
 import com.team.lifestyle.dto.VirtualFittingInfoDto;
+import com.team.lifestyle.dto.VirtualPlacementOptionDto;
 import com.team.lifestyle.entity.ProductEntity;
 import com.team.lifestyle.enums.ProductOptionStatus;
 import com.team.lifestyle.enums.ProductSaleStatus;
@@ -78,4 +79,47 @@ public interface ProductRepository extends JpaRepository<ProductEntity, Long> {
             """, nativeQuery = true)
     List<FittingProductDto> findFittingProducts(@Param("statuses") Collection<String> statuses,
             @Param("slots") Collection<String> slots);
+
+    //배치 가능한 가구 옵션 목록 조회
+    @Query(value = """
+            SELECT p.productId,
+                   b.brandName,
+                   p.productName,
+                   c.categoryName,
+                   po.productOptionId AS optionId,
+                   po.optionName,
+                   CAST(p.basePrice + po.priceAdjustment AS bigint) AS price,
+                   fs.widthMm,
+                   fs.depthMm,
+                   fs.heightMm,
+                   CASE WHEN p.saleStatus = 'SOLD_OUT'
+                          OR po.optionStatus = 'SOLD_OUT'
+                          OR po.stock <= 0
+                        THEN true ELSE false END AS soldOut,
+                   :imageBaseUrl || (SELECT i.imagePath
+                  						FROM tblProductImage i
+                  						WHERE i.productOptionId = po.productOptionId
+                  						AND i.imageType = 'PLACEMENT'
+                  						ORDER BY i.sortOrder, i.productImageId
+                  						LIMIT 1) AS placementImageUrl
+            FROM tblProductOption po
+            JOIN tblProduct p
+              ON p.productId = po.productId
+            LEFT JOIN tblBrand b
+              ON b.brandId = p.brandId
+            JOIN tblCategory c
+              ON c.categoryId = p.categoryId
+            JOIN tblFurnitureSpec fs
+              ON fs.productOptionId = po.productOptionId
+            WHERE c.categoryType = 'FURNITURE'
+              AND p.saleStatus IN ('ON_SALE', 'SOLD_OUT')
+              AND po.enabled = 'Y'
+              AND po.optionStatus IN ('ON_SALE', 'SOLD_OUT')
+              AND EXISTS (SELECT 1
+                          FROM tblProductImage i
+                          WHERE i.productOptionId = po.productOptionId
+                            AND i.imageType = 'PLACEMENT')
+            ORDER BY p.createdAt DESC, p.productId DESC, po.productOptionId
+            """, nativeQuery = true)
+	List<VirtualPlacementOptionDto> findPlacementOptions(@Param("imageBaseUrl") String imageBaseUrl);
 }
