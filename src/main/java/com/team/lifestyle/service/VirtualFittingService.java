@@ -24,19 +24,23 @@ import org.springframework.ai.image.ImageResponse;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.task.TaskExecutor;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
 import com.team.lifestyle.ai.VirtualFittingClient;
 import com.team.lifestyle.ai.VirtualFittingClient.FittingResult;
 import com.team.lifestyle.dto.AiUsageDto;
+import com.team.lifestyle.dto.FittingProductDto;
 import com.team.lifestyle.dto.VirtualFittingInfoDto;
 import com.team.lifestyle.dto.VirtualFittingRequest;
 import com.team.lifestyle.dto.VirtualFittingStatusDto;
 import com.team.lifestyle.entity.AiUsageEntity;
 import com.team.lifestyle.enums.AiFeatureType;
 import com.team.lifestyle.enums.AiUsageStatus;
+import com.team.lifestyle.enums.ProductImageType;
 import com.team.lifestyle.exception.BusinessException;
 import com.team.lifestyle.exception.ErrorCode;
 import com.team.lifestyle.repository.ProductRepository;
@@ -64,6 +68,7 @@ public class VirtualFittingService {
 
 	private final VirtualFittingClient client;
 	private final AiUsageService aiUsageService;
+	private final ProductService productService;
 	private final TaskExecutor fittingExecutor;
 	private final ProductRepository productRepository;
 
@@ -368,6 +373,25 @@ public class VirtualFittingService {
 
 	private Path resultPath(Long aiUsageId) {
 		return fittingTempDir.resolve("result-" + aiUsageId + ".png");
+	}
+
+	@Transactional(readOnly = true)
+	public List<FittingProductDto> getFittingProducts() {
+
+		List<String> statuses = ProductService.VISIBLE_STATUSES.stream()
+				.map(enums -> enums.name())
+				.toList();
+
+		List<FittingProductDto> products = productRepository.findFittingProducts(statuses, SUPPORTED_FITTING_SLOTS);
+
+		// 대표 이미지 주소 조회
+		Map<Long, String> imageUrls = productService.findMainImageUrls(
+				products.stream().map(dto -> dto.getProductId()).toList());
+		
+		// 대표 이미지 매핑
+		products.forEach(dto -> dto.setMainImageUrl(imageUrls.get(dto.getProductId())));
+
+		return products;
 	}
 
 }

@@ -1,5 +1,7 @@
 package com.team.lifestyle.controller;
 
+import java.util.List;
+
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -14,6 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.util.WebUtils;
 
 import com.team.lifestyle.dto.CustomOAuth2User;
+import com.team.lifestyle.dto.FittingProductDto;
 import com.team.lifestyle.dto.VirtualFittingRequest;
 import com.team.lifestyle.dto.VirtualFittingStatusDto;
 import com.team.lifestyle.enums.AiUsageStatus;
@@ -89,4 +92,9 @@ public class VirtualFittingController {
                 .body(image);
     }
 	
+    @GetMapping("/products")
+    public List<FittingProductDto> getFittingProducts() {
+    	
+    	return virtualFittingService.getFittingProducts();
+    }
 }

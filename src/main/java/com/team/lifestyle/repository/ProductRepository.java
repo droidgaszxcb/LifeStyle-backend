@@ -3,12 +3,14 @@ package com.team.lifestyle.repository;
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import com.team.lifestyle.dto.FittingProductDto;
 import com.team.lifestyle.dto.VirtualFittingInfoDto;
 import com.team.lifestyle.entity.ProductEntity;
 import com.team.lifestyle.enums.ProductOptionStatus;
@@ -36,7 +38,7 @@ public interface ProductRepository extends JpaRepository<ProductEntity, Long> {
 
     @Query(value = """
 	        SELECT po.productOptionId,
-	               categoryType AS fittingSlot,
+	               c.categoryType AS fittingSlot,
 	               pi.imagePath
 	        FROM tblProductOption po
 	        JOIN tblProduct p
@@ -51,4 +53,29 @@ public interface ProductRepository extends JpaRepository<ProductEntity, Long> {
 	          AND p.saleStatus IN ('ON_SALE', 'SOLD_OUT')
 	        """, nativeQuery = true)
 	List<VirtualFittingInfoDto> getVirtualFittingInfo(@Param("optionIds") List<Long> optionIds);
+
+    
+    @Query(value = """
+            SELECT p.productId,
+                   b.brandName,
+                   p.productName,
+                   CAST(p.basePrice AS bigint) AS basePrice,
+                   c.categoryType,
+                   c.categoryName,
+                   p.saleStatus
+            FROM tblProduct p
+            LEFT JOIN tblBrand b
+              ON b.brandId = p.brandId
+            JOIN tblCategory c
+              ON c.categoryId = p.categoryId
+            WHERE p.saleStatus IN (:statuses)
+              AND c.categoryType IN (:slots)
+              AND EXISTS (SELECT 1
+                          FROM tblProductImage i
+                          WHERE i.productId = p.productId
+                            AND i.imageType = 'FITTING')
+            ORDER BY p.createdAt DESC, p.productId DESC
+            """, nativeQuery = true)
+    List<FittingProductDto> findFittingProducts(@Param("statuses") Collection<String> statuses,
+            @Param("slots") Collection<String> slots);
 }
