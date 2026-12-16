@@ -190,7 +190,7 @@ class MyInfoServiceTest {
                 new MyInfoUpdateRequest("no-at", " ", "가", "02-123-4567", "1998/03/15", true)));
 
         assertEquals(ErrorCode.INVALID_INPUT, e.getErrorCode());
-        assertEquals(List.of("email", "name", "nickname", "phone", "birthDate"), fields(e));
+        assertEquals(List.of("name", "nickname", "email", "phone", "birthDate"), fields(e));
         verifyNoInteractions(memberRepository);
     }
 

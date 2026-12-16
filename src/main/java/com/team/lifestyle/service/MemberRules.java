@@ -7,7 +7,7 @@ import java.util.regex.Pattern;
 
 import com.team.lifestyle.dto.ErrorResponseDto.FieldErrorDto;
 
-// 회원 정보 입력 규칙 (내 정보 수정 F-MYP-02, 나중에 회원가입 F-MEM-02도 같이 쓴다)
+// 회원 정보 입력 규칙 (회원가입 F-MEM-02와 내 정보 수정 F-MYP-02가 같이 쓴다)
 // 프론트 profileRules.js와 같은 규칙: 닉네임 2~12자, 이메일 형식, 휴대전화(01로 시작), 생년월일(미래 X)
 final class MemberRules {
 
@@ -28,12 +28,13 @@ final class MemberRules {
     // 틀린 칸은 errors에 모으고, 통과한 칸만 값이 들어간다 (errors가 비어 있을 때만 결과를 쓰면 된다)
     static Profile profile(String email, String name, String nickname, String phone, String birthDate,
             List<FieldErrorDto> errors) {
-        return new Profile(
-                email(email, errors),
-                AddressService.required(name, "name", "이름", NAME_MAX, errors),
-                nickname(nickname, errors),
-                phone(phone, errors),
-                birthDate(birthDate, errors));
+        // 화면의 칸 순서대로 검사한다 (이름 → 닉네임 → 이메일 → 휴대전화 → 생년월일). 화면이 첫 번째 오류 칸으로 커서를 보낸다
+        String validName = AddressService.required(name, "name", "이름", NAME_MAX, errors);
+        String validNickname = nickname(nickname, errors);
+        String validEmail = email(email, errors);
+        String validPhone = phone(phone, errors);
+        LocalDate validBirthDate = birthDate(birthDate, errors);
+        return new Profile(validEmail, validName, validNickname, validPhone, validBirthDate);
     }
 
     static String nickname(String value, List<FieldErrorDto> errors) {
