@@ -14,6 +14,7 @@ import org.springframework.security.web.authentication.AnonymousAuthenticationFi
 
 import com.team.lifestyle.enums.MemberStatus;
 import com.team.lifestyle.exception.ErrorCode;
+import com.team.lifestyle.service.CustomOAuth2LoginFailureHandler;
 import com.team.lifestyle.service.CustomOAuth2LoginSuccessHandler;
 import com.team.lifestyle.service.CustomOAuth2UserService;
 
@@ -86,7 +87,7 @@ public class SecurityConfig {
 		//OAuth2 설정
         http.oauth2Login(auth -> auth
                 .successHandler(handler)
-                .failureUrl("/login?error")
+                .failureHandler(new CustomOAuth2LoginFailureHandler())
                 .userInfoEndpoint(config ->
                     config.userService(service)
                 )

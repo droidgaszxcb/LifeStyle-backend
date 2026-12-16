@@ -9,6 +9,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -29,16 +30,19 @@ import org.springframework.web.client.RestOperations;
 import com.team.lifestyle.dto.CustomOAuth2User;
 import com.team.lifestyle.entity.MemberEntity;
 import com.team.lifestyle.entity.MemberOAuthEntity;
+import com.team.lifestyle.entity.MemberStatusHistoryEntity;
 import com.team.lifestyle.enums.MemberRole;
 import com.team.lifestyle.enums.MemberStatus;
 import com.team.lifestyle.repository.MemberOAuthRepository;
+import com.team.lifestyle.repository.MemberStatusHistoryRepository;
 
 // 소셜 서버의 응답을 가짜로 넣어서, 제공자별 정보가 우리 형식으로 바뀌는지 확인한다 (실제 카카오·구글은 부르지 않는다)
 class CustomOAuth2UserServiceTest {
 
     private final MemberOAuthRepository repository = mock(MemberOAuthRepository.class);
+    private final MemberStatusHistoryRepository histories = mock(MemberStatusHistoryRepository.class);
     private final RestOperations rest = mock(RestOperations.class);
-    private final CustomOAuth2UserService service = new CustomOAuth2UserService(repository);
+    private final CustomOAuth2UserService service = new CustomOAuth2UserService(repository, histories);
 
     @BeforeEach
     void setUp() {
@@ -80,6 +84,23 @@ class CustomOAuth2UserServiceTest {
         assertEquals("suspended_member", error("kakao", "id", Map.of("id", 77L)));
         when(repository.findByProviderAndProviderUserId("KAKAO", "77")).thenReturn(Optional.of(linked(MemberStatus.WITHDRAWN)));
         assertEquals("inactive_member", error("kakao", "id", Map.of("id", 77L)));
+    }
+
+    @Test
+    @DisplayName("정지 회원: 가장 최근 정지 기록의 사유를 오류에 담는다. 기록이 없으면 사유 없이 막는다")
+    void suspendedReason() {
+        when(repository.findByProviderAndProviderUserId("KAKAO", "77")).thenReturn(Optional.of(linked(MemberStatus.SUSPENDED)));
+        when(histories.findFirstByMemberIdAndAfterStatusOrderByChangedAtDescMemberStatusHistoryIdDesc(5L, MemberStatus.SUSPENDED))
+                .thenReturn(Optional.of(MemberStatusHistoryEntity.of(5L, 1L, MemberStatus.ACTIVE, MemberStatus.SUSPENDED,
+                        "반복 취소", LocalDateTime.of(2026, 12, 16, 10, 0))))
+                .thenReturn(Optional.empty());
+
+        OAuth2AuthenticationException e = assertThrows(OAuth2AuthenticationException.class, () -> login("kakao", "id", Map.of("id", 77L)));
+        assertEquals("suspended_member", e.getError().getErrorCode());
+        assertEquals("반복 취소", e.getError().getDescription());
+
+        e = assertThrows(OAuth2AuthenticationException.class, () -> login("kakao", "id", Map.of("id", 77L)));
+        assertNull(e.getError().getDescription());
     }
 
     @Test
