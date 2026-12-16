@@ -21,6 +21,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Stream;
 
@@ -445,6 +446,28 @@ class AdminProductWriteServiceTest {
         // 실측을 안 보내면 그대로 두되, 남은 옵션(S)에 없는 사이즈(M)의 실측은 지운다
         verify(measureRepository).deleteAll(List.of(measureM));
         assertEquals("새 이름", current.getProductName());
+        verify(vectorSyncMarker).markUpdated(eq(7L), any());
+    }
+
+    @Test
+    @DisplayName("수정: 사용 중지된 태그(13)는 본문에 없어도 연결을 남기고, 그것만으로는 벡터를 다시 만들지 않는다. 사용 중인 태그는 빼면 지운다")
+    void keepDisabledTagLink() {
+        givenProduct(ProductSaleStatus.ON_SALE, 3);
+        ProductTagEntity tag11 = TestEntities.create(ProductTagEntity.class, "productTagId", 1L, "productId", 7L, "tagId", 11L);
+        ProductTagEntity tag21 = TestEntities.create(ProductTagEntity.class, "productTagId", 2L, "productId", 7L, "tagId", 21L);
+        ProductTagEntity disabled = TestEntities.create(ProductTagEntity.class, "productTagId", 3L, "productId", 7L, "tagId", 13L);
+        when(tagRepository.findByProductId(7L)).thenReturn(List.of(tag11, tag21, disabled));
+        when(tagRepository.findDisabledTagIds(7L)).thenReturn(Set.of(13L));
+
+        // 태그를 손대지 않고 저장 (화면이 보내는 것은 사용 중인 11·21)
+        service.update(7L, edit(List.of("블랙"), keep(701, "블랙", 1)));
+        verify(tagRepository).deleteAll(List.of());
+        verify(vectorSyncMarker, never()).markUpdated(any(), any());
+
+        // 사용 중인 21을 빼고 저장 → 21만 지운다
+        service.update(7L, new AdminProductRequest(TSHIRT, null, "티셔츠", "설명", n("30000"), List.of("블랙"),
+                List.of(new MaterialItem(1L, n("100"))), List.of(11L), List.of(keep(701, "블랙", 1)), null));
+        verify(tagRepository).deleteAll(List.of(tag21));
         verify(vectorSyncMarker).markUpdated(eq(7L), any());
     }
 

@@ -144,7 +144,9 @@ public class AdminProductWriteService {
 
         // 3) 바꾸기 전 모습 (판매 상태·벡터 동기화 판단용)
         boolean wasPurchasable = enabledOptions.stream().anyMatch(ProductOptionEntity::isPurchasable);
-        boolean searchTextChanged = searchTextChanged(product, form);
+        // 사용 중지된 태그는 수정 화면에 나오지 않아 본문에도 없다. 관리자가 뺀 것이 아니므로 비교·삭제에서 제외한다
+        Set<Long> disabledTagIds = productTagRepository.findDisabledTagIds(productId);
+        boolean searchTextChanged = searchTextChanged(product, form, disabledTagIds);
         LocalDateTime now = LocalDateTime.now();
 
         // 4) 색상: 새 이름은 추가. 빠진 색상은 그 색상을 쓰는 옵션(삭제된 옵션 포함)이 없을 때만 행을 지운다
@@ -206,7 +208,7 @@ public class AdminProductWriteService {
         // 6) 소재·태그·실측: 같은 것은 두고, 바뀐 것만 고치고, 빠진 것은 지우고, 새것은 넣는다
         //    (모두 지우고 다시 넣으면 Hibernate가 INSERT를 DELETE보다 먼저 보내 UNIQUE에 걸린다)
         replaceMaterials(productId, form.materials());
-        replaceTags(productId, form.tagIds());
+        replaceTags(productId, form.tagIds(), disabledTagIds);
         replaceMeasures(productId, form.measures(), kept);
 
         // 7) 상품 정보와 판매 상태
@@ -289,8 +291,8 @@ public class AdminProductWriteService {
         return new OptionPlan(rows, errors);
     }
 
-    // 이름·설명·카테고리·브랜드·소재(비율 포함)·태그 중 하나라도 바뀌었는지
-    private boolean searchTextChanged(ProductEntity product, AdminProductForm form) {
+    // 이름·설명·카테고리·브랜드·소재(비율 포함)·태그(사용 중인 것만) 중 하나라도 바뀌었는지
+    private boolean searchTextChanged(ProductEntity product, AdminProductForm form, Set<Long> disabledTagIds) {
         Long brandId = product.getBrand() == null ? null : product.getBrand().getBrandId();
         Long newBrandId = form.brand() == null ? null : form.brand().getBrandId();
         Map<Long, BigDecimal> materials = new HashMap<>();
@@ -299,7 +301,7 @@ public class AdminProductWriteService {
         Map<Long, BigDecimal> newMaterials = new HashMap<>();
         form.materials().forEach(m -> newMaterials.put(m.materialId(), strip(m.ratio())));
         Set<Long> tags = productTagRepository.findByProductId(product.getProductId()).stream()
-                .map(ProductTagEntity::getTagId).collect(Collectors.toSet());
+                .map(ProductTagEntity::getTagId).filter(tagId -> !disabledTagIds.contains(tagId)).collect(Collectors.toSet());
         return !product.getProductName().equals(form.productName())
                 || !product.getDescription().equals(form.description())
                 || !product.getCategoryId().equals(form.categoryId())
@@ -326,9 +328,11 @@ public class AdminProductWriteService {
                 .map(m -> ProductMaterialEntity.create(productId, m.materialId(), m.ratio())).toList());
     }
 
-    private void replaceTags(Long productId, List<Long> tagIds) {
+    // 보낸 목록에 없는 태그의 연결을 지우되, 사용 중지된 태그의 연결은 남긴다 (다시 사용하면 그대로 보이게)
+    private void replaceTags(Long productId, List<Long> tagIds, Set<Long> disabledTagIds) {
         List<ProductTagEntity> current = productTagRepository.findByProductId(productId);
-        productTagRepository.deleteAll(current.stream().filter(row -> !tagIds.contains(row.getTagId())).toList());
+        productTagRepository.deleteAll(current.stream()
+                .filter(row -> !tagIds.contains(row.getTagId()) && !disabledTagIds.contains(row.getTagId())).toList());
         Set<Long> existing = current.stream().map(ProductTagEntity::getTagId).collect(Collectors.toSet());
         productTagRepository.saveAll(tagIds.stream().filter(tagId -> !existing.contains(tagId))
                 .map(tagId -> ProductTagEntity.create(productId, tagId)).toList());

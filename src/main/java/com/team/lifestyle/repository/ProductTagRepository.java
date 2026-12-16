@@ -1,6 +1,7 @@
 package com.team.lifestyle.repository;
 
 import java.util.List;
+import java.util.Set;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -12,6 +13,11 @@ import com.team.lifestyle.enums.ProductSaleStatus;
 public interface ProductTagRepository extends JpaRepository<ProductTagEntity, Long> {
 
     List<ProductTagEntity> findByProductId(Long productId);
+
+    // 상품에 붙은 태그 중 사용 중지된 태그 번호 (상품을 수정해도 이 연결은 남긴다)
+    @Query("select t.tagId from ProductTagEntity pt, TagEntity t "
+            + "where t.tagId = pt.tagId and pt.productId = :productId and t.enabled <> 'Y'")
+    Set<Long> findDisabledTagIds(@Param("productId") Long productId);
 
     // 태그별 연결된 상품 수 (삭제된 상품 제외). 관리자 태그 목록의 "상품 N개"
     @Query("select pt.tagId as tagId, count(pt) as productCount from ProductTagEntity pt, ProductEntity p "
