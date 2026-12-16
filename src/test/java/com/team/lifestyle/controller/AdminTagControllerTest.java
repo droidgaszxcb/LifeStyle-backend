@@ -5,6 +5,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oauth2Login;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -25,12 +26,17 @@ import org.springframework.test.web.servlet.MockMvc;
 import com.team.lifestyle.config.SecurityConfig;
 import com.team.lifestyle.dto.AdminTagCreateRequest;
 import com.team.lifestyle.dto.AdminTagDto;
+import com.team.lifestyle.dto.AdminTagGroupCreateRequest;
+import com.team.lifestyle.dto.AdminTagGroupDto;
+import com.team.lifestyle.dto.AdminTagGroupUpdateRequest;
 import com.team.lifestyle.dto.CategoryTagGroupDto;
 import com.team.lifestyle.dto.CategoryTagGroupRequest;
 import com.team.lifestyle.dto.CustomOAuth2User;
 import com.team.lifestyle.dto.OAuth2MemberDto;
 import com.team.lifestyle.enums.MemberRole;
 import com.team.lifestyle.enums.MemberStatus;
+import com.team.lifestyle.exception.BusinessException;
+import com.team.lifestyle.exception.ErrorCode;
 import com.team.lifestyle.service.AdminTagService;
 import com.team.lifestyle.service.CustomOAuth2LoginSuccessHandler;
 import com.team.lifestyle.service.CustomOAuth2UserService;
@@ -72,6 +78,35 @@ class AdminTagControllerTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.tagId").value(30))
                 .andExpect(jsonPath("$.enabled").value(true));
+    }
+
+    @Test
+    @DisplayName("태그 분류 추가 201, 일반 회원 403")
+    void createGroup() throws Exception {
+        when(adminTagService.createGroup(new AdminTagGroupCreateRequest(3L, "디자인 특징")))
+                .thenReturn(new AdminTagGroupDto(20L, 3L, "전체", "디자인 특징", List.of()));
+        String body = "{\"categoryId\":3,\"groupName\":\"디자인 특징\"}";
+
+        mockMvc.perform(post("/api/admin/tag-groups").with(oauth2Login().oauth2User(user(MemberRole.USER))).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/admin/tag-groups").with(oauth2Login().oauth2User(user(MemberRole.ADMIN))).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.tagGroupId").value(20))
+                .andExpect(jsonPath("$.tags").isEmpty());
+    }
+
+    @Test
+    @DisplayName("태그 분류 이름 수정: 이름이 겹치면 프론트가 기다리는 409 DUPLICATE_TAG_GROUP")
+    void renameGroupConflict() throws Exception {
+        when(adminTagService.renameGroup(2L, new AdminTagGroupUpdateRequest("공간")))
+                .thenThrow(new BusinessException(ErrorCode.DUPLICATE_TAG_GROUP, "groupName", "같은 이름의 태그 분류가 있습니다."));
+
+        mockMvc.perform(patch("/api/admin/tag-groups/2").with(oauth2Login().oauth2User(user(MemberRole.ADMIN))).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"groupName\":\"공간\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("DUPLICATE_TAG_GROUP"));
     }
 
     @Test

@@ -22,4 +22,17 @@ public class TagGroupEntity {
 
     private Long categoryId;
     private String groupName;
+
+    // 관리자 태그 분류 추가 (F-ADM-14)
+    public static TagGroupEntity create(Long categoryId, String groupName) {
+        TagGroupEntity group = new TagGroupEntity();
+        group.categoryId = categoryId;
+        group.groupName = groupName;
+        return group;
+    }
+
+    // 관리자 태그 분류 이름 수정 (F-ADM-14)
+    public void rename(String groupName) {
+        this.groupName = groupName;
+    }
 }

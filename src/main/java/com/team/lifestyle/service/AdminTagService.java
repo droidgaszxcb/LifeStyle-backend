@@ -17,7 +17,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.team.lifestyle.dto.AdminTagCreateRequest;
 import com.team.lifestyle.dto.AdminTagDto;
+import com.team.lifestyle.dto.AdminTagGroupCreateRequest;
 import com.team.lifestyle.dto.AdminTagGroupDto;
+import com.team.lifestyle.dto.AdminTagGroupUpdateRequest;
 import com.team.lifestyle.dto.AdminTagUpdateDto;
 import com.team.lifestyle.dto.AdminTagUpdateRequest;
 import com.team.lifestyle.dto.CategoryTagGroupDto;
@@ -46,6 +48,8 @@ public class AdminTagService {
 
     // tblTag.tagName VARCHAR(100)
     private static final int MAX_TAG_NAME = 100;
+    // tblTagGroup.groupName VARCHAR(100)
+    private static final int MAX_GROUP_NAME = 100;
     // "전체" 카테고리의 종류. 이 카테고리에 속한 분류(공용)는 의류·가구 어디에나 지정할 수 있다
     private static final String COMMON = "COMMON";
 
@@ -150,6 +154,57 @@ public class AdminTagService {
         return new AdminTagUpdateDto(AdminTagDto.of(tag, productCount), productCount, marked);
     }
 
+    // 태그 분류 추가. 상품군(의류·가구·전체)에 붙이고, 이름은 전체 분류에서 하나만 (겹치면 409)
+    @Transactional
+    public AdminTagGroupDto createGroup(AdminTagGroupCreateRequest request) {
+        // 1) 입력 검사 (DB 조회 전에)
+        if (request == null || request.categoryId() == null) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "categoryId", "상품군을 골라 주세요.");
+        }
+        String name = groupName(request.groupName());
+
+        // 2) 상품군인지 (하위 카테고리에 만들면 필수 분류로 지정할 수 없는 분류가 된다), 같은 이름이 없는지
+        CategoryEntity category = categoryRepository.findById(request.categoryId())
+                .orElseThrow(() -> new BusinessException(ErrorCode.CATEGORY_NOT_FOUND));
+        if (category.getParentCategoryId() != null) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "categoryId", "상품군(의류·가구·전체)에만 분류를 추가할 수 있습니다.");
+        }
+        if (tagGroupRepository.existsByGroupName(name)) {
+            throw duplicateGroup();
+        }
+
+        // 3) 저장. 동시에 같은 이름을 넣으면 DB의 UNIQUE(groupName)가 한쪽을 막는다 → 409. 새 분류에는 아직 태그가 없다
+        TagGroupEntity group = saveGroup(TagGroupEntity.create(category.getCategoryId(), name));
+        return new AdminTagGroupDto(group.getTagGroupId(), category.getCategoryId(), category.getCategoryName(),
+                group.getGroupName(), List.of());
+    }
+
+    // 태그 분류 이름 수정. 태그와 상품 연결은 그대로. 태그 이름이 바뀌는 것이 아니어서 벡터는 다시 만들지 않는다
+    @Transactional
+    public AdminTagGroupDto renameGroup(Long tagGroupId, AdminTagGroupUpdateRequest request) {
+        String name = groupName(request == null ? null : request.groupName());
+        TagGroupEntity group = tagGroupRepository.findById(tagGroupId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.TAG_GROUP_NOT_FOUND));
+
+        // 같은 이름을 다시 보내면 (두 번 클릭 등) 저장하지 않고 지금 모습을 돌려준다
+        if (!name.equals(group.getGroupName())) {
+            if (tagGroupRepository.existsByGroupName(name)) {
+                throw duplicateGroup();
+            }
+            group.rename(name);
+            saveGroup(group);
+        }
+        return getTags(null, tagGroupId, null).get(0);
+    }
+
+    private TagGroupEntity saveGroup(TagGroupEntity group) {
+        try {
+            return tagGroupRepository.saveAndFlush(group);
+        } catch (DataIntegrityViolationException e) {
+            throw duplicateGroup();
+        }
+    }
+
     // 카테고리에 지정된 태그 분류와 필수 여부 (+ 지금 사용 중인 태그). 없는 카테고리 404
     public List<CategoryTagGroupDto> getCategoryTagGroups(Long categoryId) {
         if (!categoryRepository.existsById(categoryId)) {
@@ -241,6 +296,22 @@ public class AdminTagService {
             throw new BusinessException(ErrorCode.INVALID_INPUT, "tagName", "태그 이름은 " + MAX_TAG_NAME + "자까지 입력할 수 있습니다.");
         }
         return name;
+    }
+
+    // 태그 분류 이름: 앞뒤 공백 제거, 1~100자
+    private String groupName(String raw) {
+        String name = raw == null ? "" : raw.strip();
+        if (name.isEmpty()) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "groupName", "분류 이름을 입력해 주세요.");
+        }
+        if (name.length() > MAX_GROUP_NAME) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "groupName", "분류 이름은 " + MAX_GROUP_NAME + "자까지 입력할 수 있습니다.");
+        }
+        return name;
+    }
+
+    private BusinessException duplicateGroup() {
+        return new BusinessException(ErrorCode.DUPLICATE_TAG_GROUP, "groupName", "같은 이름의 태그 분류가 있습니다.");
     }
 
     private BusinessException duplicate() {

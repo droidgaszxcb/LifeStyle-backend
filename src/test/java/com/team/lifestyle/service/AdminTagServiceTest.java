@@ -30,7 +30,9 @@ import org.springframework.dao.DataIntegrityViolationException;
 
 import com.team.lifestyle.dto.AdminTagCreateRequest;
 import com.team.lifestyle.dto.AdminTagDto;
+import com.team.lifestyle.dto.AdminTagGroupCreateRequest;
 import com.team.lifestyle.dto.AdminTagGroupDto;
+import com.team.lifestyle.dto.AdminTagGroupUpdateRequest;
 import com.team.lifestyle.dto.AdminTagUpdateDto;
 import com.team.lifestyle.dto.AdminTagUpdateRequest;
 import com.team.lifestyle.dto.CategoryTagGroupRequest;
@@ -197,6 +199,109 @@ class AdminTagServiceTest {
         assertEquals(ErrorCode.INVALID_INPUT, assertThrows(BusinessException.class,
                 () -> adminTagService.update(5L, new AdminTagUpdateRequest(null, null))).getErrorCode());
         verifyNoInteractions(vectorSyncMarker);
+    }
+
+    // ── 분류 추가·이름 수정 ──
+
+    @Test
+    @DisplayName("분류 추가: 이름 앞뒤 공백을 빼고 상품군에 저장, 태그는 빈 목록")
+    void createGroup() {
+        when(categoryRepository.findById(3L)).thenReturn(Optional.of(category(3L, null, "전체", "COMMON")));
+        when(tagGroupRepository.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        AdminTagGroupDto result = adminTagService.createGroup(new AdminTagGroupCreateRequest(3L, "  디자인 특징 "));
+
+        assertEquals("디자인 특징", result.groupName());
+        assertEquals(3L, result.categoryId());
+        assertEquals("전체", result.categoryName());
+        assertTrue(result.tags().isEmpty());
+    }
+
+    @Test
+    @DisplayName("분류 추가: 상품군 없음·빈 이름·101자는 DB 조회 없이 400")
+    void createGroupInvalid() {
+        assertEquals("categoryId", assertThrows(BusinessException.class,
+                () -> adminTagService.createGroup(null)).getErrors().get(0).field());
+        assertEquals("categoryId", assertThrows(BusinessException.class,
+                () -> adminTagService.createGroup(new AdminTagGroupCreateRequest(null, "a"))).getErrors().get(0).field());
+        for (String name : Arrays.asList(null, "  ", "가".repeat(101))) {
+            assertEquals("groupName", assertThrows(BusinessException.class,
+                    () -> adminTagService.createGroup(new AdminTagGroupCreateRequest(1L, name))).getErrors().get(0).field());
+        }
+        verifyNoInteractions(categoryRepository, tagGroupRepository);
+    }
+
+    @Test
+    @DisplayName("분류 추가: 하위 카테고리 400, 없는 카테고리 404, 같은 이름 409, 동시에 넣다가 DB UNIQUE에 걸려도 409")
+    void createGroupErrors() {
+        when(categoryRepository.findById(4L)).thenReturn(Optional.of(category(4L, 1L, "티셔츠", "TOP")));
+        assertEquals("categoryId", assertThrows(BusinessException.class,
+                () -> adminTagService.createGroup(new AdminTagGroupCreateRequest(4L, "두께감"))).getErrors().get(0).field());
+
+        when(categoryRepository.findById(999L)).thenReturn(Optional.empty());
+        assertEquals(ErrorCode.CATEGORY_NOT_FOUND, assertThrows(BusinessException.class,
+                () -> adminTagService.createGroup(new AdminTagGroupCreateRequest(999L, "두께감"))).getErrorCode());
+        verify(tagGroupRepository, never()).saveAndFlush(any());
+
+        when(categoryRepository.findById(1L)).thenReturn(Optional.of(category(1L, null, "의류", "CLOTHING")));
+        when(tagGroupRepository.existsByGroupName("공간")).thenReturn(true, false);
+        when(tagGroupRepository.saveAndFlush(any())).thenThrow(new DataIntegrityViolationException("uq21_1"));
+        for (int i = 0; i < 2; i++) {
+            assertEquals(ErrorCode.DUPLICATE_TAG_GROUP, assertThrows(BusinessException.class,
+                    () -> adminTagService.createGroup(new AdminTagGroupCreateRequest(1L, "공간"))).getErrorCode());
+        }
+    }
+
+    @Test
+    @DisplayName("분류 이름 수정: 저장하고 태그까지 담아 돌려준다. 벡터는 다시 만들지 않는다")
+    void renameGroup() {
+        TagGroupEntity group = group(2L, 1L, "계절");
+        when(tagGroupRepository.findById(2L)).thenReturn(Optional.of(group));
+        when(tagGroupRepository.saveAndFlush(group)).thenReturn(group);
+        when(tagGroupRepository.findAllByOrderByTagGroupIdAsc()).thenReturn(List.of(group(1L, 1L, "스타일"), group));
+        when(tagRepository.findByTagGroupIdInOrderByTagIdAsc(List.of(2L))).thenReturn(List.of(tag(6L, 2L, "봄", "Y")));
+        when(categoryRepository.findAllById(List.of(1L))).thenReturn(List.of(category(1L, null, "의류", "CLOTHING")));
+
+        AdminTagGroupDto result = adminTagService.renameGroup(2L, new AdminTagGroupUpdateRequest(" 시즌 "));
+
+        assertEquals("시즌", result.groupName());
+        assertEquals(List.of("봄"), result.tags().stream().map(AdminTagDto::tagName).toList());
+        verify(tagGroupRepository).saveAndFlush(group);
+        verifyNoInteractions(vectorSyncMarker);
+    }
+
+    @Test
+    @DisplayName("분류 이름 수정: 같은 이름을 다시 보내면(두 번 클릭) 저장하지 않는다")
+    void renameGroupUnchanged() {
+        TagGroupEntity group = group(2L, 1L, "계절");
+        when(tagGroupRepository.findById(2L)).thenReturn(Optional.of(group));
+        when(tagGroupRepository.findAllByOrderByTagGroupIdAsc()).thenReturn(List.of(group));
+
+        assertEquals("계절", adminTagService.renameGroup(2L, new AdminTagGroupUpdateRequest(" 계절 ")).groupName());
+        verify(tagGroupRepository, never()).existsByGroupName(any());
+        verify(tagGroupRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    @DisplayName("분류 이름 수정: 빈 이름 400, 없는 분류 404, 다른 분류 이름이면 409 (이름은 바뀌지 않음), DB UNIQUE에 걸려도 409")
+    void renameGroupErrors() {
+        assertEquals("groupName", assertThrows(BusinessException.class,
+                () -> adminTagService.renameGroup(2L, null)).getErrors().get(0).field());
+
+        when(tagGroupRepository.findById(999L)).thenReturn(Optional.empty());
+        assertEquals(ErrorCode.TAG_GROUP_NOT_FOUND, assertThrows(BusinessException.class,
+                () -> adminTagService.renameGroup(999L, new AdminTagGroupUpdateRequest("시즌"))).getErrorCode());
+
+        TagGroupEntity group = group(2L, 1L, "계절");
+        when(tagGroupRepository.findById(2L)).thenReturn(Optional.of(group));
+        when(tagGroupRepository.existsByGroupName("공간")).thenReturn(true, false);
+        assertEquals(ErrorCode.DUPLICATE_TAG_GROUP, assertThrows(BusinessException.class,
+                () -> adminTagService.renameGroup(2L, new AdminTagGroupUpdateRequest("공간"))).getErrorCode());
+        assertEquals("계절", group.getGroupName());
+
+        when(tagGroupRepository.saveAndFlush(group)).thenThrow(new DataIntegrityViolationException("uq21_1"));
+        assertEquals(ErrorCode.DUPLICATE_TAG_GROUP, assertThrows(BusinessException.class,
+                () -> adminTagService.renameGroup(2L, new AdminTagGroupUpdateRequest("공간"))).getErrorCode());
     }
 
     // ── 필수 분류 ──

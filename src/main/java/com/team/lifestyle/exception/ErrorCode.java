@@ -38,6 +38,7 @@ public enum ErrorCode {
 	TAG_NOT_FOUND(HttpStatus.NOT_FOUND, "태그를 찾을 수 없습니다."),
 	TAG_GROUP_NOT_FOUND(HttpStatus.NOT_FOUND, "태그 분류를 찾을 수 없습니다."),
 	DUPLICATE_TAG(HttpStatus.CONFLICT, "같은 분류에 같은 이름의 태그가 있습니다."),
+	DUPLICATE_TAG_GROUP(HttpStatus.CONFLICT, "같은 이름의 태그 분류가 있습니다."),
 	DUPLICATE_NICKNAME(HttpStatus.CONFLICT, "이미 사용 중인 닉네임입니다."),
 	WITHDRAW_NOT_ALLOWED(HttpStatus.CONFLICT, "지금은 탈퇴할 수 없습니다."),
 	NOT_PURCHASABLE(HttpStatus.CONFLICT, "구매할 수 없는 상품입니다."),

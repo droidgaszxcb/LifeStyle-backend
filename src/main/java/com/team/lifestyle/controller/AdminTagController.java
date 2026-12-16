@@ -16,7 +16,9 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.team.lifestyle.dto.AdminTagCreateRequest;
 import com.team.lifestyle.dto.AdminTagDto;
+import com.team.lifestyle.dto.AdminTagGroupCreateRequest;
 import com.team.lifestyle.dto.AdminTagGroupDto;
+import com.team.lifestyle.dto.AdminTagGroupUpdateRequest;
 import com.team.lifestyle.dto.AdminTagUpdateDto;
 import com.team.lifestyle.dto.AdminTagUpdateRequest;
 import com.team.lifestyle.dto.CategoryTagGroupDto;
@@ -31,7 +33,7 @@ import lombok.RequiredArgsConstructor;
 @RestController
 @RequestMapping("/api/admin")
 @RequiredArgsConstructor
-@Tag(name = "관리자 - 태그·분류", description = "태그 목록·등록·수정·사용 중지, 카테고리별 필수 분류 (ADMIN만)")
+@Tag(name = "관리자 - 태그·분류", description = "태그 목록·등록·수정·사용 중지, 태그 분류 추가·이름 수정, 카테고리별 필수 분류 (ADMIN만)")
 public class AdminTagController {
 
     private final AdminTagService adminTagService;
@@ -62,6 +64,23 @@ public class AdminTagController {
     public AdminTagUpdateDto update(@PathVariable("tagId") Long tagId,
             @RequestBody(required = false) AdminTagUpdateRequest request) {
         return adminTagService.update(tagId, request);
+    }
+
+    @Operation(summary = "태그 분류 추가",
+            description = "{ categoryId, groupName }. categoryId = 상품군(의류 1·가구 2·전체(공용) 3), 하위 카테고리면 400, 없는 카테고리 404. "
+                    + "이름은 앞뒤 공백 빼고 1~100자, 상품군과 상관없이 전체에서 하나만 (겹치면 409 DUPLICATE_TAG_GROUP). 201")
+    @PostMapping("/tag-groups")
+    public ResponseEntity<AdminTagGroupDto> createGroup(@RequestBody(required = false) AdminTagGroupCreateRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(adminTagService.createGroup(request));
+    }
+
+    @Operation(summary = "태그 분류 이름 수정",
+            description = "{ groupName }. 분류 안의 태그와 상품 연결은 그대로. 이름이 겹치면 409 DUPLICATE_TAG_GROUP, 없는 분류 404. "
+                    + "바뀐 분류를 태그 목록과 같은 모양으로 돌려준다")
+    @PatchMapping("/tag-groups/{tagGroupId}")
+    public AdminTagGroupDto renameGroup(@PathVariable("tagGroupId") Long tagGroupId,
+            @RequestBody(required = false) AdminTagGroupUpdateRequest request) {
+        return adminTagService.renameGroup(tagGroupId, request);
     }
 
     @Operation(summary = "필수 분류 조회",
