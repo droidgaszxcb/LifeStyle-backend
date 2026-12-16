@@ -6,6 +6,7 @@ import java.util.List;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.team.lifestyle.dto.ErrorResponseDto.FieldErrorDto;
@@ -79,6 +80,15 @@ public class MemberService {
             throw new BusinessException(ErrorCode.ALREADY_SIGNED_UP);
         }
         return member;
+    }
+
+    // 회원 행을 잠그고 지금도 활성 회원인지 확인한다. 부른 쪽의 트랜잭션이 끝날 때까지 잠근다 (그래서 트랜잭션 안에서만 부를 수 있다)
+    // 주문·배송지 저장이 탈퇴(MyInfoService.withdraw)와 동시에 와도 차례로 처리된다 → 탈퇴한 회원의 주문·주소가 생기지 않는다
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockActive(Long memberId) {
+        memberRepository.findForUpdate(memberId)
+                .filter(member -> member.getStatus() == MemberStatus.ACTIVE)
+                .orElseThrow(() -> new BusinessException(ErrorCode.MEMBER_NOT_FOUND));
     }
 
     private static BusinessException duplicateNickname() {

@@ -126,6 +126,10 @@ class AdminOrderServiceTest {
         BusinessException badDate = assertThrows(BusinessException.class,
                 () -> adminOrderService.getOrders(null, "2026/12/01", null, null, null, 1, 20));
         assertEquals("from", badDate.getErrors().get(0).field());
+        // LocalDate는 읽지만 DB가 다루지 못하는 연도
+        BusinessException hugeYear = assertThrows(BusinessException.class,
+                () -> adminOrderService.getOrders(null, null, "+999999999-12-31", null, null, 1, 20));
+        assertEquals("to", hugeYear.getErrors().get(0).field());
 
         BusinessException reversed = assertThrows(BusinessException.class,
                 () -> adminOrderService.getOrders(null, "2026-12-09", "2026-12-01", null, null, 1, 20));

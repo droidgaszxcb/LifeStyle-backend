@@ -151,7 +151,7 @@ class OrderControllerTest {
     void create() throws Exception {
         String body = "{\"requestId\":\"req-1\",\"path\":\"DIRECT\",\"items\":[{\"optionId\":51,\"quantity\":1}],"
                 + "\"recipientName\":\"kim\",\"recipientPhone\":\"010-1234-5678\",\"postalCode\":\"04524\","
-                + "\"address\":\"seoul\",\"paymentMethod\":\"CARD\"}";
+                + "\"address\":\"seoul\",\"paymentMethod\":\"CARD\",\"expectedTotalAmount\":45000}";
 
         mockMvc.perform(post("/api/orders").contentType(MediaType.APPLICATION_JSON).content(body)
                 .with(oauth2Login().oauth2User(member(2L))))
@@ -161,6 +161,6 @@ class OrderControllerTest {
                 .andExpect(status().isCreated());
 
         verify(orderCreateService).create(2L, new OrderCreateRequest("req-1", "DIRECT", List.of(new OrderLineRequest(51L, 1)),
-                "kim", "010-1234-5678", "04524", "seoul", null, null, "CARD", null, null, null));
+                "kim", "010-1234-5678", "04524", "seoul", null, null, "CARD", null, null, null, 45000L));
     }
 }

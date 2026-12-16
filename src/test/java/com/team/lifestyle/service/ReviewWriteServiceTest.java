@@ -218,7 +218,7 @@ class ReviewWriteServiceTest {
     @Test
     @DisplayName("수정: 작성자가 아니면 403")
     void updateRejectsNonWriter() {
-        when(reviewRepository.findById(100L)).thenReturn(Optional.of(reviewOf(OTHER)));
+        when(reviewRepository.findForUpdate(100L)).thenReturn(Optional.of(reviewOf(OTHER)));
 
         BusinessException e = assertThrows(BusinessException.class,
                 () -> reviewWriteService.update(100L, ME, new ReviewUpdateRequest()));
@@ -230,7 +230,7 @@ class ReviewWriteServiceTest {
     @DisplayName("수정: 빠진 사진은 지우고(파일은 커밋 뒤), 새 사진은 남은 사진 뒤 순서로, 평점·내용은 바꾼다")
     void updateSuccess() {
         ReviewEntity review = reviewOf(ME);
-        when(reviewRepository.findById(100L)).thenReturn(Optional.of(review));
+        when(reviewRepository.findForUpdate(100L)).thenReturn(Optional.of(review));
         when(reviewImageRepository.findByReviewIdOrderBySortOrderAsc(100L))
                 .thenReturn(List.of(reviewImage(1L, 1), reviewImage(2L, 2)));
         when(imageStorageService.save(any(), anyString())).thenReturn("reviews/100/new.jpg");
@@ -258,7 +258,7 @@ class ReviewWriteServiceTest {
     @Test
     @DisplayName("수정: 남길 사진 + 새 사진이 3장을 넘거나, 남의 리뷰 사진 번호를 보내면 400")
     void updateRejectsImageProblems() {
-        when(reviewRepository.findById(100L)).thenReturn(Optional.of(reviewOf(ME)));
+        when(reviewRepository.findForUpdate(100L)).thenReturn(Optional.of(reviewOf(ME)));
         when(reviewImageRepository.findByReviewIdOrderBySortOrderAsc(100L))
                 .thenReturn(List.of(reviewImage(1L, 1), reviewImage(2L, 2)));
 
@@ -283,7 +283,7 @@ class ReviewWriteServiceTest {
     void deleteSuccess() {
         ReviewEntity review = reviewOf(ME);
         List<ReviewImageEntity> images = List.of(reviewImage(1L, 1));
-        when(reviewRepository.findById(100L)).thenReturn(Optional.of(review));
+        when(reviewRepository.findForUpdate(100L)).thenReturn(Optional.of(review));
         when(reviewImageRepository.findByReviewIdOrderBySortOrderAsc(100L)).thenReturn(images);
 
         reviewWriteService.delete(100L, ME);
@@ -297,8 +297,8 @@ class ReviewWriteServiceTest {
     @Test
     @DisplayName("삭제: 작성자가 아니면 403, 없는 리뷰면 404")
     void deleteRejects() {
-        when(reviewRepository.findById(100L)).thenReturn(Optional.of(reviewOf(OTHER)));
-        when(reviewRepository.findById(404L)).thenReturn(Optional.empty());
+        when(reviewRepository.findForUpdate(100L)).thenReturn(Optional.of(reviewOf(OTHER)));
+        when(reviewRepository.findForUpdate(404L)).thenReturn(Optional.empty());
 
         assertEquals(ErrorCode.FORBIDDEN, assertThrows(BusinessException.class,
                 () -> reviewWriteService.delete(100L, ME)).getErrorCode());

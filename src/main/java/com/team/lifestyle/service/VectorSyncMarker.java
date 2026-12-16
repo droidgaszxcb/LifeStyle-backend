@@ -3,7 +3,7 @@ package com.team.lifestyle.service;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Repository;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -14,7 +14,8 @@ import jakarta.persistence.PersistenceContext;
 // - 새로 등록한 상품은 markCreated가 줄을 만든다
 // - 줄이 없는 상품(더미 데이터)은 아직 임베딩 전이라 건드리지 않는다 (기존 상품 일괄 임베딩 F-DAT-05가 "기록 없는 상품"을 처리)
 // - 삭제 작업(DELETE)이 걸린 상품은 태그가 바뀌어도 그대로 둔다 (판매 중지·삭제로 벡터에서 뺀 상품)
-@Component
+// @Repository: DB 오류를 스프링 오류로 바꿔 줘야 GlobalExceptionHandler가 400·409로 구분할 수 있다 (@Component면 모두 500이 된다)
+@Repository
 public class VectorSyncMarker {
 
     @PersistenceContext

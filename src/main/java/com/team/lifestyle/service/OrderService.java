@@ -198,7 +198,9 @@ public class OrderService {
                 .filter(option -> "Y".equals(option.getEnabled()))
                 .map(ProductOptionEntity::getProductId).distinct().toList();
         if (!productIds.isEmpty()) {
-            productRepository.reopenSoldOut(productIds, ProductSaleStatus.SOLD_OUT, ProductSaleStatus.ON_SALE, now);
+            productRepository.lockAll(productIds);
+            productRepository.reopenSoldOut(productIds, ProductSaleStatus.SOLD_OUT, ProductSaleStatus.ON_SALE,
+                    ProductOptionStatus.ON_SALE, now);
         }
     }
 

@@ -309,7 +309,10 @@ class OrderServiceTest {
         InOrder stockOrder = inOrder(productOptionRepository);
         stockOrder.verify(productOptionRepository).restoreStock(51L, 3, ProductOptionStatus.SOLD_OUT, ProductOptionStatus.ON_SALE);
         stockOrder.verify(productOptionRepository).restoreStock(107L, 1, ProductOptionStatus.SOLD_OUT, ProductOptionStatus.ON_SALE);
-        verify(productRepository).reopenSoldOut(eq(List.of(7L)), eq(ProductSaleStatus.SOLD_OUT), eq(ProductSaleStatus.ON_SALE), any());
+        InOrder reopen = inOrder(productRepository);
+        reopen.verify(productRepository).lockAll(List.of(7L));
+        reopen.verify(productRepository).reopenSoldOut(eq(List.of(7L)), eq(ProductSaleStatus.SOLD_OUT), eq(ProductSaleStatus.ON_SALE),
+                eq(ProductOptionStatus.ON_SALE), any());
 
         assertEquals(PaymentStatus.CANCELED, payment.getPaymentStatus());
         assertNotNull(payment.getCancelledAt());

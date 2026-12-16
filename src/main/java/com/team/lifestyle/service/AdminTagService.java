@@ -127,8 +127,9 @@ public class AdminTagService {
         }
         String newName = request.tagName() == null ? null : tagName(request.tagName());
 
-        // 2) 태그 찾기, 바뀌는 값 정리 (안 보낸 값은 그대로)
-        TagEntity tag = tagRepository.findById(tagId).orElseThrow(() -> new BusinessException(ErrorCode.TAG_NOT_FOUND));
+        // 2) 태그를 잠그고 찾기, 바뀌는 값 정리 (안 보낸 값은 그대로)
+        //    저장할 때 이름과 사용 여부를 함께 다시 쓴다 → 안 잠그면 다른 관리자가 방금 한 사용 중지를 옛값으로 되돌릴 수 있다
+        TagEntity tag = tagRepository.findForUpdate(tagId).orElseThrow(() -> new BusinessException(ErrorCode.TAG_NOT_FOUND));
         String name = newName == null ? tag.getTagName() : newName;
         boolean enabled = request.enabled() == null ? "Y".equals(tag.getEnabled()) : request.enabled();
         boolean renamed = !name.equals(tag.getTagName());

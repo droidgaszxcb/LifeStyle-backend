@@ -32,6 +32,7 @@ public class AddressService {
     private static final Pattern PHONE_DIGITS = Pattern.compile("0\\d{8,10}");
 
     private final DeliveryAddressRepository deliveryAddressRepository;
+    private final MemberService memberService;
 
     public List<AddressDto> getAddresses(Long memberId) {
         return deliveryAddressRepository.findMine(memberId).stream().map(AddressDto::from).toList();
@@ -51,6 +52,8 @@ public class AddressService {
             throw new BusinessException(ErrorCode.INVALID_INPUT, errors);
         }
 
+        // 같은 회원의 등록·수정·삭제·기본 지정은 차례로 (동시에 오면 기본 배송지가 2개가 되거나 10개를 넘을 수 있다)
+        memberService.lockActive(memberId);
         long count = deliveryAddressRepository.countByMemberId(memberId);
         if (count >= MAX_ADDRESSES) {
             throw new BusinessException(ErrorCode.ADDRESS_LIMIT_EXCEEDED);
@@ -67,6 +70,8 @@ public class AddressService {
     // 수정. 보낸 값만 바꾼다. 지난 주문의 배송지는 주문에 복사돼 있어서 바뀌지 않는다
     @Transactional
     public AddressDto update(Long memberId, Long addressId, AddressUpdateRequest request) {
+        // 저장할 때 기본 여부까지 포함한 행 전체를 다시 쓴다 → 안 잠그면 동시에 한 기본 지정을 옛값으로 되돌릴 수 있다
+        memberService.lockActive(memberId);
         DeliveryAddressEntity entity = findMine(memberId, addressId);
 
         List<FieldErrorDto> errors = new ArrayList<>();
@@ -91,6 +96,7 @@ public class AddressService {
     // 삭제. 기본 배송지를 지우면 남은 것 중 가장 최근 배송지를 기본으로 바꾼다 (회원당 기본 1개 유지)
     @Transactional
     public void delete(Long memberId, Long addressId) {
+        memberService.lockActive(memberId);
         DeliveryAddressEntity entity = findMine(memberId, addressId);
         boolean wasDefault = entity.isDefaultAddress();
         deliveryAddressRepository.delete(entity);
@@ -105,6 +111,7 @@ public class AddressService {
     // 기본 배송지 지정. 기존 기본은 같은 문장에서 해제된다
     @Transactional
     public AddressDto setDefault(Long memberId, Long addressId) {
+        memberService.lockActive(memberId);
         findMine(memberId, addressId);
         deliveryAddressRepository.setDefault(memberId, addressId);
         return AddressDto.from(findMine(memberId, addressId));

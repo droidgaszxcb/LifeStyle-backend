@@ -213,12 +213,17 @@ public class AdminOrderService {
     }
 
     // "2026-12-01" → LocalDate. 비었으면 조건 없음(null)
-    private LocalDate parseDate(String field, String value) {
+    // 연도는 1~9999만 (LocalDate는 +999999999년도 읽지만 DB가 저장·비교하지 못한다). 통계(AdminDashboardService)도 같이 쓴다
+    static LocalDate parseDate(String field, String value) {
         if (value == null || value.isBlank()) {
             return null;
         }
         try {
-            return LocalDate.parse(value.strip());
+            LocalDate date = LocalDate.parse(value.strip());
+            if (date.getYear() < 1 || date.getYear() > 9999) {
+                throw new BusinessException(ErrorCode.INVALID_INPUT, field, "날짜를 확인해 주세요.");
+            }
+            return date;
         } catch (DateTimeParseException e) {
             throw new BusinessException(ErrorCode.INVALID_INPUT, field, "날짜는 2026-12-01 형식으로 입력해 주세요.");
         }

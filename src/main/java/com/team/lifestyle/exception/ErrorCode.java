@@ -15,7 +15,9 @@ public enum ErrorCode {
 	UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "로그인이 필요합니다."),
 	FORBIDDEN(HttpStatus.FORBIDDEN, "접근 권한이 없습니다."),
 	NOT_FOUND(HttpStatus.NOT_FOUND, "요청한 주소를 찾을 수 없습니다."),
+	UNSUPPORTED_MEDIA_TYPE(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "지원하지 않는 요청 형식입니다."),
 	METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "지원하지 않는 요청 방식입니다."),
+	CONCURRENT_CHANGE(HttpStatus.CONFLICT, "그사이 다른 요청으로 내용이 바뀌었습니다. 새로고침 후 다시 시도해 주세요."),
 	INTERNAL_SERVER_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "서버 오류가 발생했습니다."),
 
 	// 업무별 (필요할 때 추가)
@@ -47,6 +49,7 @@ public enum ErrorCode {
 	ORDER_NOT_FOUND(HttpStatus.NOT_FOUND, "주문을 찾을 수 없습니다."),
 	ORDER_NOT_CANCELABLE(HttpStatus.CONFLICT, "주문 완료 상태에서만 취소할 수 있습니다."),
 	ORDER_STATUS_NOT_CHANGEABLE(HttpStatus.CONFLICT, "지금 주문 상태에서는 처리할 수 없습니다."),
+	PRICE_CHANGED(HttpStatus.CONFLICT, "상품 가격이 바뀌었습니다. 주문서를 다시 열어 금액을 확인해 주세요."),
 	DUPLICATE_ORDER_REQUEST(HttpStatus.CONFLICT, "이미 다른 내용으로 처리된 주문 요청입니다. 주문서를 다시 열어 주세요."),
 	// 회원가입: 이 소셜 계정은 이미 가입됨 (프론트 SignupPage가 이 코드로 "다시 로그인" 안내)
 	ALREADY_SIGNED_UP(HttpStatus.CONFLICT, "이미 가입된 소셜 계정입니다. 다시 로그인해 주세요.");

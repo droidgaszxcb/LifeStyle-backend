@@ -155,7 +155,7 @@ class AdminTagServiceTest {
     @DisplayName("수정: 사용 중지하면 저장 → 붙은 상품 벡터 다시 만들기 표시, 상품 수와 표시 수를 돌려준다")
     void disable() {
         TagEntity tag = tag(5L, 2L, "겨울", "Y");
-        when(tagRepository.findById(5L)).thenReturn(Optional.of(tag));
+        when(tagRepository.findForUpdate(5L)).thenReturn(Optional.of(tag));
         when(productTagRepository.countProducts(5L, ProductSaleStatus.DELETED)).thenReturn(30L);
         when(vectorSyncMarker.markProductsWithTag(eq(5L), any())).thenReturn(4);
 
@@ -173,7 +173,7 @@ class AdminTagServiceTest {
     @Test
     @DisplayName("수정: 같은 값을 다시 보내면(두 번 클릭) 저장·벡터 표시 없이 영향 0")
     void unchanged() {
-        when(tagRepository.findById(5L)).thenReturn(Optional.of(tag(5L, 2L, "겨울", "Y")));
+        when(tagRepository.findForUpdate(5L)).thenReturn(Optional.of(tag(5L, 2L, "겨울", "Y")));
         when(productTagRepository.countProducts(5L, ProductSaleStatus.DELETED)).thenReturn(30L);
 
         AdminTagUpdateDto result = adminTagService.update(5L, new AdminTagUpdateRequest(" 겨울 ", true));
@@ -187,12 +187,12 @@ class AdminTagServiceTest {
     @Test
     @DisplayName("수정: 같은 분류의 다른 태그 이름이면 409, 없는 태그 404, 바꿀 것이 없으면 400")
     void updateErrors() {
-        when(tagRepository.findById(5L)).thenReturn(Optional.of(tag(5L, 2L, "겨울", "Y")));
+        when(tagRepository.findForUpdate(5L)).thenReturn(Optional.of(tag(5L, 2L, "겨울", "Y")));
         when(tagRepository.existsByTagGroupIdAndTagName(2L, "여름")).thenReturn(true);
         assertEquals(ErrorCode.DUPLICATE_TAG, assertThrows(BusinessException.class,
                 () -> adminTagService.update(5L, new AdminTagUpdateRequest("여름", null))).getErrorCode());
 
-        when(tagRepository.findById(999L)).thenReturn(Optional.empty());
+        when(tagRepository.findForUpdate(999L)).thenReturn(Optional.empty());
         assertEquals(ErrorCode.TAG_NOT_FOUND, assertThrows(BusinessException.class,
                 () -> adminTagService.update(999L, new AdminTagUpdateRequest(null, false))).getErrorCode());
 

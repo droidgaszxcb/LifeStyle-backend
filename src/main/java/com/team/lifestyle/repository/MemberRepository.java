@@ -24,7 +24,7 @@ public interface MemberRepository extends JpaRepository<MemberEntity, Long>{
 	@Query("select m.status from MemberEntity m where m.memberId = :memberId")
 	Optional<MemberStatus> findStatusById(@Param("memberId") Long memberId);
 
-	// 탈퇴: 회원 행을 잠가서 탈퇴 요청이 동시에 두 번 와도 한 번만 처리
+	// 회원 행을 잠그고 읽는다 (탈퇴·정지·내 정보 수정·주문·배송지 저장). 같은 회원의 이 작업들은 동시에 와도 차례로 처리된다
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("select m from MemberEntity m where m.memberId = :memberId")
 	Optional<MemberEntity> findForUpdate(@Param("memberId") Long memberId);

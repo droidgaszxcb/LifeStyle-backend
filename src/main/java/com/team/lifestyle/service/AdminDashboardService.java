@@ -1,7 +1,6 @@
 package com.team.lifestyle.service;
 
 import java.time.LocalDate;
-import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -115,11 +114,7 @@ public class AdminDashboardService {
         if (isBlank(value)) {
             throw new BusinessException(ErrorCode.INVALID_INPUT, field, "직접 지정할 때는 시작일과 종료일을 모두 보내 주세요.");
         }
-        try {
-            return LocalDate.parse(value.strip());
-        } catch (DateTimeParseException e) {
-            throw new BusinessException(ErrorCode.INVALID_INPUT, field, "날짜는 2026-12-01 형식으로 입력해 주세요.");
-        }
+        return AdminOrderService.parseDate(field, value);
     }
 
     // 요청 행이 있으면 요청 기준(회원이 본 결과), 없으면 호출 기준(예: 요청 행 없이 호출만 남기는 기능)으로 성공률·평균 시간

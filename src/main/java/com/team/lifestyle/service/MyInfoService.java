@@ -63,7 +63,11 @@ public class MyInfoService {
             throw new BusinessException(ErrorCode.INVALID_INPUT, errors);
         }
 
-        MemberEntity member = findActive(memberId);
+        // 회원 행을 잠근다: 저장할 때 상태까지 포함한 행 전체를 다시 쓰므로,
+        // 안 잠그면 그사이 관리자가 한 정지나 탈퇴를 읽어 둔 옛 상태(ACTIVE)로 되돌려 버린다
+        MemberEntity member = memberRepository.findForUpdate(memberId)
+                .filter(m -> m.getStatus() == MemberStatus.ACTIVE)
+                .orElseThrow(() -> new BusinessException(ErrorCode.MEMBER_NOT_FOUND));
         // 닉네임을 바꿀 때만 중복 확인 (내 닉네임을 그대로 보내는 건 괜찮다)
         boolean nicknameChanged = !input.nickname().equals(member.getNickname());
         if (nicknameChanged && memberRepository.existsByNickname(input.nickname())) {

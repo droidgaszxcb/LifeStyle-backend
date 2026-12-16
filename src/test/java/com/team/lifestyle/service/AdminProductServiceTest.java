@@ -140,7 +140,7 @@ class AdminProductServiceTest {
         assertEquals(ProductSaleStatus.SOLD_OUT, result.productSaleStatus());
         verify(productRepository).closeSoldOut(eq(List.of(7L)), eq(ProductSaleStatus.ON_SALE), eq(ProductSaleStatus.SOLD_OUT),
                 eq(ProductOptionStatus.ON_SALE), any());
-        verify(productRepository, never()).reopenSoldOut(anyList(), any(), any(), any());
+        verify(productRepository, never()).reopenSoldOut(anyList(), any(), any(), any(), any());
     }
 
     @Test
@@ -154,7 +154,8 @@ class AdminProductServiceTest {
 
         assertEquals(10, result.stock());
         assertEquals(ProductOptionStatus.ON_SALE, result.optionStatus());
-        verify(productRepository).reopenSoldOut(eq(List.of(7L)), eq(ProductSaleStatus.SOLD_OUT), eq(ProductSaleStatus.ON_SALE), any());
+        verify(productRepository).reopenSoldOut(eq(List.of(7L)), eq(ProductSaleStatus.SOLD_OUT), eq(ProductSaleStatus.ON_SALE),
+                eq(ProductOptionStatus.ON_SALE), any());
     }
 
     @Test
@@ -168,7 +169,7 @@ class AdminProductServiceTest {
         when(productOptionRepository.findForUpdate(100L)).thenReturn(Optional.of(option(5, ProductOptionStatus.ON_SALE, "Y")));
         assertEquals(8, adminProductService.changeStock(100L, new AdminStockRequest(new BigDecimal("8.0"), 5)).stock());
 
-        verify(productRepository, never()).reopenSoldOut(anyList(), any(), any(), any());
+        verify(productRepository, never()).reopenSoldOut(anyList(), any(), any(), any(), any());
         verify(productRepository, never()).closeSoldOut(anyList(), any(), any(), any(), any());
     }
 

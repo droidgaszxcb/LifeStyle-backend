@@ -64,6 +64,7 @@ class OrderPlacerTest {
     @Mock private ProductRepository productRepository;
     @Mock private CartItemRepository cartItemRepository;
     @Mock private AddressService addressService;
+    @Mock private MemberService memberService;
 
     @InjectMocks
     private OrderPlacer orderPlacer;
@@ -94,11 +95,13 @@ class OrderPlacerTest {
         Long orderId = orderPlacer.place(ME, command(OrderPath.CART, false, false), items, NOW);
 
         assertEquals(100L, orderId);
-        InOrder order = inOrder(orderRepository, productOptionRepository);
+        InOrder order = inOrder(memberService, orderRepository, productOptionRepository, productRepository);
+        order.verify(memberService).lockActive(ME); // 탈퇴와 동시에 오면 한쪽만
         order.verify(orderRepository).saveAndFlush(any());
         order.verify(productOptionRepository).deductStock(51L, 2, ProductOptionStatus.ON_SALE, ProductOptionStatus.SOLD_OUT, ProductSaleStatus.ON_SALE);
         order.verify(productOptionRepository).deductStock(107L, 1, ProductOptionStatus.ON_SALE, ProductOptionStatus.SOLD_OUT, ProductSaleStatus.ON_SALE);
-        verify(productRepository).closeSoldOut(List.of(14L, 7L), ProductSaleStatus.ON_SALE, ProductSaleStatus.SOLD_OUT,
+        order.verify(productRepository).lockAll(List.of(14L, 7L)); // 잠근 다음에 품절을 판단한다
+        order.verify(productRepository).closeSoldOut(List.of(14L, 7L), ProductSaleStatus.ON_SALE, ProductSaleStatus.SOLD_OUT,
                 ProductOptionStatus.ON_SALE, NOW);
 
         ArgumentCaptor<OrderEntity> savedOrder = ArgumentCaptor.forClass(OrderEntity.class);
@@ -182,5 +185,17 @@ class OrderPlacerTest {
 
         verify(addressService).setDefault(ME, 5L);
         verify(addressService, never()).create(any(), any());
+    }
+
+    @Test
+    @DisplayName("그사이 탈퇴했으면 404, 아무것도 저장하지 않는다")
+    void placeWithdrawnMember() {
+        org.mockito.Mockito.doThrow(new BusinessException(ErrorCode.MEMBER_NOT_FOUND)).when(memberService).lockActive(ME);
+
+        BusinessException e = assertThrows(BusinessException.class, () -> orderPlacer.place(ME,
+                command(OrderPath.DIRECT, false, false), List.of(item(null, 7L, 51L, 45000L, 1)), NOW));
+
+        assertEquals(ErrorCode.MEMBER_NOT_FOUND, e.getErrorCode());
+        verifyNoInteractions(orderRepository, productOptionRepository, paymentRepository);
     }
 }

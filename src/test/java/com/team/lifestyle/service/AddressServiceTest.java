@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -15,6 +16,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -36,6 +38,9 @@ class AddressServiceTest {
 
     @Mock
     private DeliveryAddressRepository deliveryAddressRepository;
+
+    @Mock
+    private MemberService memberService;
 
     @InjectMocks
     private AddressService addressService;
@@ -197,5 +202,29 @@ class AddressServiceTest {
 
         verify(deliveryAddressRepository).delete(entity);
         verify(deliveryAddressRepository, never()).setDefault(anyLong(), anyLong());
+    }
+
+    @Test
+    @DisplayName("등록은 회원을 잠근 다음에 개수를 센다 (동시에 와도 기본 배송지 1개, 최대 10개)")
+    void createLocksMemberFirst() {
+        when(deliveryAddressRepository.countByMemberId(ME)).thenReturn(10L);
+
+        assertThrows(BusinessException.class, () -> addressService.create(ME, validRequest(false)));
+
+        InOrder order = inOrder(memberService, deliveryAddressRepository);
+        order.verify(memberService).lockActive(ME);
+        order.verify(deliveryAddressRepository).countByMemberId(ME);
+    }
+
+    @Test
+    @DisplayName("수정도 회원을 잠근 다음에 배송지를 읽는다 (동시에 한 기본 지정을 되돌리지 않게)")
+    void updateLocksMemberFirst() {
+        when(deliveryAddressRepository.findById(20L)).thenReturn(Optional.of(address(20L, ME, "Y")));
+
+        addressService.update(ME, 20L, new AddressUpdateRequest("회사", null, null, null, null, null));
+
+        InOrder order = inOrder(memberService, deliveryAddressRepository);
+        order.verify(memberService).lockActive(ME);
+        order.verify(deliveryAddressRepository).findById(20L);
     }
 }

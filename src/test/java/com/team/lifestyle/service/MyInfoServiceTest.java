@@ -128,7 +128,7 @@ class MyInfoServiceTest {
     @DisplayName("수정: 공백 제거·전화번호 정리 후 저장, 마케팅 동의 Y, 수정 시각 갱신")
     void update() {
         MemberEntity member = active();
-        when(memberRepository.findById(5L)).thenReturn(Optional.of(member));
+        when(memberRepository.findForUpdate(5L)).thenReturn(Optional.of(member));
         when(memberRepository.existsByNickname("새닉네임")).thenReturn(false);
         googleLinked();
 
@@ -149,7 +149,7 @@ class MyInfoServiceTest {
     @DisplayName("수정: 닉네임을 안 바꾸면 중복 확인을 안 함, 마케팅이 빠지면(null) 그대로")
     void updateSameNickname() {
         MemberEntity member = active();
-        when(memberRepository.findById(5L)).thenReturn(Optional.of(member));
+        when(memberRepository.findForUpdate(5L)).thenReturn(Optional.of(member));
         googleLinked();
 
         myInfoService.update(5L, request("옛닉네임", null));
@@ -161,7 +161,7 @@ class MyInfoServiceTest {
     @Test
     @DisplayName("수정: 다른 회원이 쓰는 닉네임이면 409 (field nickname), 저장 안 함")
     void updateDuplicateNickname() {
-        when(memberRepository.findById(5L)).thenReturn(Optional.of(active()));
+        when(memberRepository.findForUpdate(5L)).thenReturn(Optional.of(active()));
         when(memberRepository.existsByNickname("자취생")).thenReturn(true);
 
         BusinessException e = assertThrows(BusinessException.class,
@@ -175,7 +175,7 @@ class MyInfoServiceTest {
     @Test
     @DisplayName("수정: 확인 뒤 같은 순간에 다른 사람이 먼저 같은 닉네임을 저장하면 (DB 고유키) 409")
     void updateNicknameRace() {
-        when(memberRepository.findById(5L)).thenReturn(Optional.of(active()));
+        when(memberRepository.findForUpdate(5L)).thenReturn(Optional.of(active()));
         when(memberRepository.existsByNickname("새닉네임")).thenReturn(false);
         when(memberRepository.saveAndFlush(any())).thenThrow(new DataIntegrityViolationException("uq01_1"));
 
@@ -199,6 +199,20 @@ class MyInfoServiceTest {
     void updateNullBody() {
         assertEquals(ErrorCode.INVALID_INPUT,
                 assertThrows(BusinessException.class, () -> myInfoService.update(5L, null)).getErrorCode());
+    }
+
+    @Test
+    @DisplayName("수정: 잠그고 읽었더니 그사이 정지·탈퇴했으면 404, 저장하지 않는다 (정지를 되돌리지 않는다)")
+    void updateNotActive() {
+        when(memberRepository.findForUpdate(5L))
+                .thenReturn(Optional.of(member(5L, MemberStatus.SUSPENDED, MemberRole.USER)))
+                .thenReturn(Optional.of(member(5L, MemberStatus.WITHDRAWN, MemberRole.USER)));
+
+        for (int i = 0; i < 2; i++) {
+            assertEquals(ErrorCode.MEMBER_NOT_FOUND, assertThrows(BusinessException.class,
+                    () -> myInfoService.update(5L, request("새닉네임", false))).getErrorCode());
+        }
+        verify(memberRepository, never()).saveAndFlush(any());
     }
 
     // ===== 탈퇴 =====

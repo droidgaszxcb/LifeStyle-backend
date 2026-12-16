@@ -182,4 +182,20 @@ class MemberServiceTest {
         BusinessException e = assertThrows(BusinessException.class, () -> memberService.signup(social, null));
         assertEquals(ErrorCode.INVALID_INPUT, e.getErrorCode());
     }
+
+    @Test
+    @DisplayName("회원 잠금: 활성 회원만 통과, 탈퇴·정지·없는 회원은 404")
+    void lockActive() {
+        when(memberRepository.findForUpdate(2L))
+                .thenReturn(Optional.of(MemberEntity.builder().status(MemberStatus.ACTIVE).build()))
+                .thenReturn(Optional.of(MemberEntity.builder().status(MemberStatus.WITHDRAWN).build()))
+                .thenReturn(Optional.of(MemberEntity.builder().status(MemberStatus.SUSPENDED).build()))
+                .thenReturn(Optional.empty());
+
+        memberService.lockActive(2L);
+        for (int i = 0; i < 3; i++) {
+            assertEquals(ErrorCode.MEMBER_NOT_FOUND,
+                    assertThrows(BusinessException.class, () -> memberService.lockActive(2L)).getErrorCode());
+        }
+    }
 }

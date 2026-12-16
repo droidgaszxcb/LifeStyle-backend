@@ -168,8 +168,11 @@ public class AdminProductService {
 
         LocalDateTime now = LocalDateTime.now();
         if (!wasPurchasable && nowPurchasable) {
-            productRepository.reopenSoldOut(List.of(productId), ProductSaleStatus.SOLD_OUT, ProductSaleStatus.ON_SALE, now);
+            productRepository.lockAll(List.of(productId));
+            productRepository.reopenSoldOut(List.of(productId), ProductSaleStatus.SOLD_OUT, ProductSaleStatus.ON_SALE,
+                    ProductOptionStatus.ON_SALE, now);
         } else if (wasPurchasable && !nowPurchasable) {
+            productRepository.lockAll(List.of(productId));
             productRepository.closeSoldOut(List.of(productId), ProductSaleStatus.ON_SALE, ProductSaleStatus.SOLD_OUT,
                     ProductOptionStatus.ON_SALE, now);
         }
