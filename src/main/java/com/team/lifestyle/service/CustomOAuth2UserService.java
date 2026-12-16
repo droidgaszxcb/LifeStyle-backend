@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 
 import com.team.lifestyle.dto.CustomOAuth2User;
 import com.team.lifestyle.dto.GoogleResponse;
+import com.team.lifestyle.dto.KakaoResponse;
 import com.team.lifestyle.dto.OAuth2MemberDto;
 import com.team.lifestyle.dto.OAuth2Response;
 import com.team.lifestyle.entity.MemberEntity;
@@ -31,7 +32,7 @@ public class CustomOAuth2UserService extends DefaultOAuth2UserService{
 	@Override
 	public OAuth2User loadUser(OAuth2UserRequest userRequest) throws OAuth2AuthenticationException {
 		
-		//사용자 구글 정보를 받는다.
+		//사용자 정보를 받는다. (구글, 카카오)
 		OAuth2User oAuth2User = super.loadUser(userRequest);
 		
 		//System.out.println("제공자로부터 받은 개인 정보 >>" + oAuth2User);
@@ -43,6 +44,9 @@ public class CustomOAuth2UserService extends DefaultOAuth2UserService{
 
         case "google" ->
             new GoogleResponse(oAuth2User.getAttributes());
+
+        case "kakao" ->
+            new KakaoResponse(oAuth2User.getAttributes());
 
         default ->
             throw new OAuth2AuthenticationException(
