@@ -84,6 +84,13 @@ app:
       generation-mode: balanced
       resolution: 1k
 
+# 가구 배치시 사용자 방 사진 깊이 탐색용 모델 오닉스 파일
+  placement:
+    depth-model-path: C:/lifestyle/models/depth-anything-v2-small.onnx
+    temp-dir: ${PLACEMENT_TEMP_DIR:C:/lifestyle/private/placement}
+    max-yaw-deg: 15   # 2.5D 좌우 회전 범위
+    max-pitch-deg: 8  # 2.5D 위아래 회전 범위
+
 server:
   port: ${SERVER_PORT:8080}
   forward-headers-strategy: framework

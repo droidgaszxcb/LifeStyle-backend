@@ -75,7 +75,7 @@ public class VirtualFittingService {
 	public VirtualFittingStatusDto createFittingTask(Long memberId, VirtualFittingRequest request) {
 
 		// 1. 이용 한도 검증
-		aiUsageService.validateFittingAvailability(memberId);
+		aiUsageService.validateAiAvailability(memberId, AiFeatureType.FITTING);
 
 		// 2. 상품 조회 및 검증
 		List<VirtualFittingInfoDto> items = getValidatedFittingItems(request.getOptionIds());

@@ -26,6 +26,7 @@ public enum ErrorCode {
 	AI_REQUEST_IN_PROGRESS(HttpStatus.CONFLICT, "이미 처리 중인 요청이 있습니다. 완료 후 다시 시도해 주세요."),
 	AI_RESULT_GONE(HttpStatus.GONE, "이미 전달된 결과입니다."),
 	FITTING_RESULT_NOT_READY(HttpStatus.CONFLICT, "피팅 결과가 아직 준비되지 않았습니다."),
+	PLACEMENT_RESULT_NOT_READY(HttpStatus.CONFLICT, "배치 결과가 아직 준비되지 않았습니다."),
 	ORDER_ITEM_NOT_FOUND(HttpStatus.NOT_FOUND, "주문 상품을 찾을 수 없습니다."),
 	REVIEW_NOT_FOUND(HttpStatus.NOT_FOUND, "리뷰를 찾을 수 없습니다."),
 	REVIEW_NOT_ALLOWED(HttpStatus.CONFLICT, "배송 완료된 주문 상품만 리뷰를 작성할 수 있습니다."),
