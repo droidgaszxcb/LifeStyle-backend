@@ -50,7 +50,9 @@ import com.team.lifestyle.dto.VirtualPlacementResultDto.EdgeInfo;
 import com.team.lifestyle.dto.VirtualPlacementResultDto.FloorInfo;
 import com.team.lifestyle.dto.VirtualPlacementResultDto.FurnitureInfo;
 import com.team.lifestyle.dto.VirtualPlacementResultDto.ImageInfo;
+import com.team.lifestyle.dto.VirtualPlacementResultDto.RestorationInfo;
 import com.team.lifestyle.dto.VirtualPlacementResultDto.SpaceInfo;
+import com.team.lifestyle.dto.VirtualPlacementResultDto.ViewInfo;
 import com.team.lifestyle.dto.VirtualPlacementSizeCheckDto;
 import com.team.lifestyle.dto.VirtualPlacementSizeCheckRequest;
 import com.team.lifestyle.dto.VirtualPlacementStatusDto;
@@ -73,6 +75,8 @@ import com.team.lifestyle.util.FloorCalibrator.FloorPose;
 import com.team.lifestyle.util.PhotoExif;
 import com.team.lifestyle.util.PlaneDetector;
 import com.team.lifestyle.util.PlaneDetector.PlaneSegmentation;
+import com.team.lifestyle.util.RestoreAreaCalculator;
+import com.team.lifestyle.util.RestoreAreaCalculator.RestoreArea;
 import com.team.lifestyle.util.Vec3;
 
 import lombok.RequiredArgsConstructor;
@@ -105,6 +109,8 @@ public class VirtualPlacementService {
 	private final JsonMapper jsonMapper;
 	private final DepthEdgeDetector depthEdgeDetector;
 	private final PlaneDetector planeDetector;
+	private final RestoreAreaCalculator restoreAreaCalculator;
+	
 	
 	private record PlacementTask(Long taskId, String requestKey, Path roomImagePath, int orientation,
 			Calibration calibration, List<FloorPoint> floorPoints, VirtualPlacementOptionDto option,
@@ -117,6 +123,14 @@ public class VirtualPlacementService {
 	@Value("${app.placement.temp-dir}")
 	private Path placementTempDir;
 
+	// 좌우 이동 각도
+	@Value("${app.placement.max-yaw-deg}")
+	private double maxYawDeg;
+
+	// 상하 이동 각도
+	@Value("${app.placement.max-pitch-deg}")
+	private double maxPitchDeg;
+	
 	@Transactional(readOnly = true)
 	public List<VirtualPlacementOptionDto> getPlacementOptions() {
 
@@ -387,8 +401,12 @@ public class VirtualPlacementService {
 			// 4. 평면 검출
 			PlaneSegmentation planes = detectPlanes(t.taskId(), edges, cal.pose(), aspect, cal.horizontalFovDeg());
 			
+			
+			// 5·6. 공간 구조 판단 + 복원 영역 계산 (실패하면 null → restored=false, 결과는 COMPLETED 유지)
+			RestoreArea restore = calculateRestore(t, edges, planes, aspect);
+			
 			// 결과 파일 저장 
-			saveResult(t.taskId(), buildResult(t, image, aspect, depth, sendMm, edges));
+			saveResult(t.taskId(), buildResult(t, image, aspect, depth, sendMm, edges, restore));
 			deleteRoomImage(t.requestKey()); // 결과에는 사진이 필요 없으므로 바로 삭제
 
 			if (!aiUsageService.updateStatus(t.taskId(), AiUsageStatus.COMPLETED)) {
@@ -442,8 +460,15 @@ public class VirtualPlacementService {
 		return dst;
 	}
 
-	private VirtualPlacementResultDto buildResult(PlacementTask t, BufferedImage image, double aspect, DepthMap depth,
-			float[] mm, DepthEdges edges) {
+	private VirtualPlacementResultDto buildResult(
+										PlacementTask t, 
+										BufferedImage image, 
+										double aspect, 
+										DepthMap depth,
+										float[] mm, 
+										DepthEdges edges, 
+										RestoreArea restore) {
+		
 		Calibration cal = t.calibration();
 		FloorPose pose = cal.pose();
 		double tanHalf = Math.tan(Math.toRadians(cal.horizontalFovDeg()) / 2);
@@ -454,14 +479,36 @@ public class VirtualPlacementService {
 				.add(pose.depthAxis().scale(t.spaceDepth().doubleValue() / 2));
 		VirtualPlacementOptionDto o = t.option();
 
-		return new VirtualPlacementResultDto(new ImageInfo(image.getWidth(), image.getHeight()),
-				new CameraInfo(cal.horizontalFovDeg(), verticalFov, cal.fovFromExif()),
-				new FloorInfo(toThree(pose.origin()), toThree(pose.widthAxis()), toThree(pose.depthAxis()),
-						toThree(pose.up()), pose.cameraHeight()),
-				new SpaceInfo(t.spaceWidth(), t.spaceDepth(), t.spaceHeight()), new FurnitureInfo(o.getOptionId(),
-						o.getProductName(), o.getWidthMm(), o.getDepthMm(), o.getHeightMm(), toThree(center), null),
-				encodeDepth(depth, mm),
-				encodeEdges(edges));
+		return new VirtualPlacementResultDto(
+					new ImageInfo(
+							image.getWidth(), 
+							image.getHeight()),
+					new CameraInfo(
+							cal.horizontalFovDeg(), 
+							verticalFov, 
+							cal.fovFromExif()),
+					new FloorInfo(
+							toThree(pose.origin()), 
+							toThree(pose.widthAxis()), 
+							toThree(pose.depthAxis()),
+							toThree(pose.up()), 
+							pose.cameraHeight()),
+					new SpaceInfo(
+							t.spaceWidth(), 
+							t.spaceDepth(), 
+							t.spaceHeight()), 
+					new FurnitureInfo(
+							o.getOptionId(),
+							o.getProductName(), 
+							o.getWidthMm(), 
+							o.getDepthMm(), 
+							o.getHeightMm(), 
+							toThree(center),
+							null),
+					encodeDepth(depth, mm),
+					encodeEdges(edges),
+					new ViewInfo(maxYawDeg, maxPitchDeg),
+					encodeRestoration(depth, restore));
 	}
 
 	// 카메라 좌표(x 오른쪽, y 아래, z 앞) → Three.js 좌표(x 오른쪽, y 위, z 카메라 쪽)
@@ -635,8 +682,12 @@ public class VirtualPlacementService {
 	
 	// 4. 평면 검출: 벽·바닥·기둥 등 평면을 찾아 픽셀마다 어느 평면인지 표시 (5. 공간 구조 판단, 6. 복원 영역 계산에서 사용)
 	// 실패해도 배치 결과 전체는 COMPLETED로 유지하고, null을 돌려 이후 복원 단계를 건너뛰게 한다
-	private PlaneSegmentation detectPlanes(Long taskId, DepthEdges edges, FloorPose pose, double aspect,
-			double horizontalFovDeg) {
+	private PlaneSegmentation detectPlanes(
+									Long taskId, 
+									DepthEdges edges, 
+									FloorPose pose, 
+									double aspect,
+									double horizontalFovDeg) {
 		
 		// 깊이 경계 검출 실패했으면 평면 조각을 나눌 기준(끊김 표시)이 없으므로 건너뜀
 		if (edges == null) {
@@ -653,6 +704,55 @@ public class VirtualPlacementService {
 			log.warn("평면 검출 실패. aiUsageId={}", taskId, e);
 			return null;
 		}
+	}
+	
+	// 5~6. 복원 영역: 시점 회전 범위에서 드러나는 가려진 곳을 보이는 평면 연장으로 채운 깊이를 계산
+	// 경계 검출이나 평면 검출이 실패했거나 계산 중 오류가 나면 null → 결과는 COMPLETED, restored=false
+	private RestoreArea calculateRestore(
+									PlacementTask t, 
+									DepthEdges edges, 
+									PlaneSegmentation planes, 
+									double aspect) {
+		
+		if (edges == null || planes == null) {
+			return null;
+		}
+			
+		Calibration cal = t.calibration();
+			
+		try {
+			RestoreArea area = restoreAreaCalculator.calculate(
+														edges, 
+														planes, 
+															cal.pose(),
+														t.spaceWidth().doubleValue(), 
+														t.spaceDepth().doubleValue(), 
+														aspect, 
+														cal.horizontalFovDeg(),
+														maxYawDeg, 
+														maxPitchDeg);
+			
+			log.info("복원 영역. aiUsageId={}, pixels={}, planes={}", t.taskId(), area.pixels(),
+					area.planes().stream().map(p -> p.id() + ":" + p.type()).toList());
+			
+			return area;
+			
+		} catch (RuntimeException e) {
+			log.warn("복원 영역 계산 실패. aiUsageId={}", t.taskId(), e);
+			return null;
+		}
+	}
+		
+		
+		// 복원 영역 → 결과 JSON. 복원 깊이는 사진 깊이 지도와 같은 형식으로 보낸다 (프론트가 같은 메시 함수로 그림)
+		// 복원 이미지는 LaMa 단계 전까지 null (프론트는 이미지가 없으면 복원 메시를 그리지 않음)
+	private RestorationInfo encodeRestoration(DepthMap depth, RestoreArea area) {
+		
+		if (area == null || area.pixels() == 0) {
+			return new RestorationInfo(false, null, null);
+		}
+		
+		return new RestorationInfo(true, encodeDepth(depth, area.depthMm()), null);
 	}
 
 	private EdgeInfo encodeEdges(DepthEdges edges) {
