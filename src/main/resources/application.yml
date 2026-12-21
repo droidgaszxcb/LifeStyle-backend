@@ -86,10 +86,16 @@ app:
 
 # 가구 배치시 사용자 방 사진 깊이 탐색용 모델 오닉스 파일
   placement:
-    depth-model-path: C:/lifestyle/models/depth-anything-v2-small.onnx
+    depth-model-path: ${DEPTH_MODEL_PATH:}
+    lama-model-path: ${LAMA_MODEL_PATH:}
+    lama-threads: ${LAMA_THREADS:8}  # LaMa 실행 CPU 스레드 수 (0 = onnxruntime 기본값)
     temp-dir: ${PLACEMENT_TEMP_DIR:C:/lifestyle/private/placement}
     max-yaw-deg: 15   # 2.5D 좌우 회전 범위
     max-pitch-deg: 8  # 2.5D 위아래 회전 범위
+    ai-server-url: ${AI_SERVER_URL:http://127.0.0.1:8000} # 파이선 ai 서버
+    ai-server-token: ${AI_SERVER_TOKEN:}
+    room-margin-seconds: 10  # 120초 중 결과 저장·상태 확인용 여유 시간
+    room-min-seconds: 20     # ai-server에 남겨 줄 최소 처리 시간
 
 server:
   port: ${SERVER_PORT:8080}

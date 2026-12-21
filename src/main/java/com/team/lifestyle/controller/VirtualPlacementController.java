@@ -2,6 +2,7 @@ package com.team.lifestyle.controller;
 
 import java.util.List;
 
+import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -87,5 +88,17 @@ public class VirtualPlacementController {
 		return ResponseEntity.ok()
 				.contentType(MediaType.APPLICATION_JSON)
 				.body(placementService.getResult(user.getMemberId(), requestKey));
+	}
+	
+	// 방 메시 GLB (결과 JSON의 roomUrl). 한 번 받으면 서버에서 삭제되고 다시 요청하면 410
+	@GetMapping("/{requestKey}/room")
+	public ResponseEntity<byte[]> getPlacementRoom(
+			@AuthenticationPrincipal CustomOAuth2User user,
+			@PathVariable("requestKey") String requestKey) {
+		
+		return ResponseEntity.ok()
+				.contentType(MediaType.parseMediaType("model/gltf-binary"))
+				.cacheControl(CacheControl.noStore())
+				.body(placementService.getRoom(user.getMemberId(), requestKey));
 	}
 }
