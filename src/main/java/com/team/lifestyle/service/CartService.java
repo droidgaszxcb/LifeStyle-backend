@@ -159,13 +159,25 @@ public class CartService {
         throw new BusinessException(ErrorCode.NOT_PURCHASABLE, "optionId", status.getMessage());
     }
 
-    // 장바구니 항목들 → 화면용 한 줄들. 옵션·상품·색상·사이즈·이미지를 종류별로 한 번씩만 조회한다
+    // 화면용 한 줄을 만들 때 필요한 값: 장바구니 번호(바로 구매면 null), 옵션, 수량
+    public record Line(Long cartItemId, Long optionId, int quantity) {
+    }
+
+    // 장바구니 항목들 → 화면용 한 줄들
     private List<CartItemDto> toDtos(List<CartItemEntity> items) {
+        return describe(items.stream()
+                .map(item -> new Line(item.getCartItemId(), item.getProductOptionId(), item.getQuantity()))
+                .toList());
+    }
+
+    // 옵션·수량 → 지금 가격과 판매 상태가 담긴 한 줄들. 장바구니와 주문서가 같이 쓴다 (판단 기준이 항상 같도록)
+    // 옵션·상품·색상·사이즈·이미지를 종류별로 한 번씩만 조회한다
+    public List<CartItemDto> describe(List<Line> items) {
         if (items.isEmpty()) {
             return List.of();
         }
         Map<Long, ProductOptionEntity> options = byId(
-                productOptionRepository.findAllById(ids(items, CartItemEntity::getProductOptionId)),
+                productOptionRepository.findAllById(ids(items, Line::optionId)),
                 ProductOptionEntity::getProductOptionId);
         List<Long> productIds = ids(options.values(), ProductOptionEntity::getProductId);
         Map<Long, ProductEntity> products = byId(productQueryRepository.findAllWithBrand(productIds),
@@ -177,25 +189,25 @@ public class CartService {
         Map<Long, String> imageUrls = productService.findMainImageUrls(productIds);
 
         return items.stream().map(item -> {
-            ProductOptionEntity option = options.get(item.getProductOptionId());
+            ProductOptionEntity option = options.get(item.optionId());
             ProductEntity product = option == null ? null : products.get(option.getProductId());
-            CartItemStatus status = CartItemStatus.of(product, option, item.getQuantity());
+            CartItemStatus status = CartItemStatus.of(product, option, item.quantity());
             Long basePrice = product == null ? null : product.getBasePrice();
             Long adjustment = option == null || option.getPriceAdjustment() == null ? 0L : option.getPriceAdjustment();
             return new CartItemDto(
-                    item.getCartItemId(),
+                    item.cartItemId(),
                     product == null ? null : product.getProductId(),
                     product == null ? null : product.getProductName(),
                     product == null || product.getBrand() == null ? null : product.getBrand().getBrandName(),
                     product == null ? null : imageUrls.get(product.getProductId()),
-                    item.getProductOptionId(),
+                    item.optionId(),
                     option == null ? null : option.getOptionName(),
                     option == null ? null : colorNames.get(option.getProductColorId()),
                     option == null ? null : sizeNames.get(option.getSizeId()),
                     basePrice,
                     adjustment,
                     basePrice == null ? null : basePrice + adjustment,
-                    item.getQuantity(),
+                    item.quantity(),
                     option == null || option.getStock() == null ? 0 : option.getStock(),
                     status,
                     status == CartItemStatus.AVAILABLE);

@@ -156,7 +156,7 @@ public class ReviewWriteService {
 
     // 리뷰가 없으면 404, 작성자가 아니면 403
     private ReviewEntity findMyReview(Long reviewId, Long memberId) {
-        ReviewEntity review = reviewRepository.findById(reviewId)
+        ReviewEntity review = reviewRepository.findForUpdate(reviewId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.REVIEW_NOT_FOUND));
         if (!review.getMemberId().equals(memberId)) {
             throw new BusinessException(ErrorCode.FORBIDDEN);

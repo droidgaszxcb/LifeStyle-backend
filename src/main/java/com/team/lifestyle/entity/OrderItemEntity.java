@@ -28,4 +28,17 @@ public class OrderItemEntity {
     private String optionName;
     private Long unitPrice;
     private Integer quantity;
+
+    // 주문 당시 값을 복사해서 저장한다 (스냅샷)
+    public static OrderItemEntity create(Long orderId, Long productOptionId, String productName, String optionName,
+            Long unitPrice, int quantity) {
+        OrderItemEntity item = new OrderItemEntity();
+        item.orderId = orderId;
+        item.productOptionId = productOptionId;
+        item.productName = productName;
+        item.optionName = optionName;
+        item.unitPrice = unitPrice;
+        item.quantity = quantity;
+        return item;
+    }
 }

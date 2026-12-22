@@ -31,7 +31,7 @@ public class WishlistController {
 
     @Operation(summary = "찜 목록",
             description = "내가 찜한 상품을 최신순으로 페이지 조회. 삭제된 상품은 제외, "
-                    + "판매 중지·품절 상품은 saleStatus(STOPPED·SOLD_OUT)로 표시")
+                    + "판매 중지·품절 상품은 saleStatus(STOPPED·SOLD_OUT)로 표시. 카드마다 태그 이름 tags")
     @GetMapping
     public PageResponseDto<WishlistItemDto> getWishlist(
             @RequestParam(name = "page", defaultValue = "1") int page,

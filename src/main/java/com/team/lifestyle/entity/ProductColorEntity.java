@@ -22,4 +22,12 @@ public class ProductColorEntity {
 
     private Long productId;
     private String colorName;
+
+    // 관리자 상품 등록 (명세 F-ADM-03)
+    public static ProductColorEntity create(Long productId, String colorName) {
+        ProductColorEntity entity = new ProductColorEntity();
+        entity.productId = productId;
+        entity.colorName = colorName;
+        return entity;
+    }
 }

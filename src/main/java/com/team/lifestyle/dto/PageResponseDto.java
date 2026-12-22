@@ -33,6 +33,10 @@ public class PageResponseDto<T> {
         if (size < 1 || size > MAX_SIZE) {
             throw new BusinessException(ErrorCode.INVALID_INPUT, "size", "1~" + MAX_SIZE + " 사이여야 합니다.");
         }
+        // JPA는 건너뛸 줄 수를 int로 받는다. 넘으면 서버 오류가 나므로 미리 막는다
+        if ((long) page * size > Integer.MAX_VALUE) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "page", "페이지 번호가 너무 큽니다.");
+        }
         return PageRequest.of(page - 1, size, sort);
     }
 

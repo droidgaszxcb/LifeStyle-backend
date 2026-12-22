@@ -30,6 +30,8 @@ import com.team.lifestyle.exception.ErrorCode;
 import com.team.lifestyle.repository.CategoryRepository;
 import com.team.lifestyle.repository.ProductImageRepository;
 import com.team.lifestyle.repository.ProductQueryRepository;
+import com.team.lifestyle.repository.ProductTagRepository;
+import com.team.lifestyle.repository.ProductTagRepository.ProductTagName;
 import com.team.lifestyle.repository.WishlistRepository;
 
 import lombok.RequiredArgsConstructor;
@@ -46,6 +48,7 @@ public class ProductService {
     private final ProductImageRepository productImageRepository;
     private final CategoryRepository categoryRepository;
     private final WishlistRepository wishlistRepository;
+    private final ProductTagRepository productTagRepository;
 
     // 이미지 주소 앞부분 (로컬: /images/). 공통 이미지 주소 클래스가 생기면 그쪽으로 옮긴다
     @Value("${app.image.base-url}")
@@ -78,11 +81,25 @@ public class ProductService {
         Map<Long, String> mainImageUrls = findMainImageUrls(productIds);
         Map<Long, RatingSummaryDto> ratings = productQueryRepository.findRatingSummaries(productIds);
         Set<Long> wishedIds = findWishedProductIds(loginMemberId, productIds);
+        Map<Long, List<String>> tagNames = findTagNames(productIds);
 
         return product -> ProductListDto.from(product,
                 mainImageUrls.get(product.getProductId()),
                 ratings.getOrDefault(product.getProductId(), RatingSummaryDto.EMPTY),
-                wishedIds.contains(product.getProductId()));
+                wishedIds.contains(product.getProductId()),
+                tagNames.getOrDefault(product.getProductId(), List.of()));
+    }
+
+    // 상품들의 사용 중인 태그 이름을 쿼리 한 번으로 모아 상품 번호 → 태그 이름 목록으로 정리 (순서는 쿼리 순서 그대로)
+    private Map<Long, List<String>> findTagNames(List<Long> productIds) {
+        Map<Long, List<String>> names = new HashMap<>();
+        if (productIds.isEmpty()) {
+            return names;
+        }
+        for (ProductTagName row : productTagRepository.findEnabledTagNames(productIds)) {
+            names.computeIfAbsent(row.getProductId(), id -> new ArrayList<>()).add(row.getTagName());
+        }
+        return names;
     }
 
     // 비로그인이거나 상품이 없으면 조회하지 않는다

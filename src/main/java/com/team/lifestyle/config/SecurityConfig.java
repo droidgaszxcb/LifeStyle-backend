@@ -3,14 +3,18 @@ package com.team.lifestyle.config;
 
 import java.io.IOException;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
 
+import com.team.lifestyle.enums.MemberStatus;
 import com.team.lifestyle.exception.ErrorCode;
+import com.team.lifestyle.service.CustomOAuth2LoginFailureHandler;
 import com.team.lifestyle.service.CustomOAuth2LoginSuccessHandler;
 import com.team.lifestyle.service.CustomOAuth2UserService;
 
@@ -24,6 +28,8 @@ public class SecurityConfig {
 	
 	private final CustomOAuth2UserService service;
 	private final CustomOAuth2LoginSuccessHandler handler;
+	// 정지·탈퇴 회원의 기존 세션 끊기. Controller 테스트(@WebMvcTest)에는 없어서 ObjectProvider로 있을 때만 쓴다
+	private final ObjectProvider<MemberStatusFilter> memberStatusFilter;
 	
 	@Bean
 	SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
@@ -81,7 +87,7 @@ public class SecurityConfig {
 		//OAuth2 설정
         http.oauth2Login(auth -> auth
                 .successHandler(handler)
-                .failureUrl("/login?error")
+                .failureHandler(new CustomOAuth2LoginFailureHandler())
                 .userInfoEndpoint(config ->
                     config.userService(service)
                 )
@@ -97,10 +103,15 @@ public class SecurityConfig {
                 })
             );
         
+        // 세션의 회원이 지금도 ACTIVE인지 확인 (아니면 세션을 지우고 비로그인으로 진행)
+        memberStatusFilter.ifAvailable(filter -> http.addFilterBefore(filter, AnonymousAuthenticationFilter.class));
+
         // 로그인 안 함 → 401, 권한 없음 → 403 (Controller 전에 막히는 경우)
+        // 방금 정지돼서 세션이 끊긴 경우는 MEMBER_SUSPENDED로 알려 준다 (화면이 이유를 보여 줄 수 있게)
         http.exceptionHandling(auth -> auth
                 .authenticationEntryPoint((request, response, e) ->
-                        writeError(response, ErrorCode.UNAUTHORIZED))
+                        writeError(response, request.getAttribute(MemberStatusFilter.REVOKED_STATUS) == MemberStatus.SUSPENDED
+                                ? ErrorCode.MEMBER_SUSPENDED : ErrorCode.UNAUTHORIZED))
                 .accessDeniedHandler((request, response, e) ->
                         writeError(response, ErrorCode.FORBIDDEN))
         );

@@ -44,4 +44,24 @@ public class OrderEntity {
     private String deliveryRequest;
     private LocalDateTime createdAt;
     private LocalDateTime cancelledAt;
+
+    // 결제하기: 주문 완료(ORDERED) 상태로 만든다. 배송지는 주소록이 아니라 여기에 복사해 둔다
+    public static OrderEntity create(Long memberId, String requestKey, String requestHash, Long totalAmount,
+            String recipientName, String recipientPhone, String postalCode, String address, String detailAddress,
+            String deliveryRequest, LocalDateTime now) {
+        OrderEntity order = new OrderEntity();
+        order.memberId = memberId;
+        order.requestKey = requestKey;
+        order.requestHash = requestHash;
+        order.orderStatus = OrderStatus.ORDERED;
+        order.totalAmount = totalAmount;
+        order.recipientName = recipientName;
+        order.recipientPhone = recipientPhone;
+        order.postalCode = postalCode;
+        order.address = address;
+        order.detailAddress = detailAddress;
+        order.deliveryRequest = deliveryRequest;
+        order.createdAt = now;
+        return order;
+    }
 }

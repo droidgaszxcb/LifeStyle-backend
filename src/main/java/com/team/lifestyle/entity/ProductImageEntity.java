@@ -36,4 +36,17 @@ public class ProductImageEntity {
 
     private Integer sortOrder;
     private LocalDateTime createdAt;
+
+    public static ProductImageEntity create(Long productId, ProductImageType imageType, String imagePath,
+            Long productColorId, Long productOptionId, int sortOrder) {
+        ProductImageEntity image = new ProductImageEntity();
+        image.productId = productId;
+        image.imageType = imageType;
+        image.imagePath = imagePath;
+        image.productColorId = productColorId;
+        image.productOptionId = productOptionId;
+        image.sortOrder = sortOrder;
+        image.createdAt = LocalDateTime.now();
+        return image;
+    }
 }

@@ -43,4 +43,9 @@ public interface WishlistRepository extends JpaRepository<WishlistEntity, Long> 
     // 여러 상품 중 이 회원이 찜한 상품 번호 (상품 카드의 하트 표시용)
     @Query("select w.productId from WishlistEntity w where w.memberId = :memberId and w.productId in :productIds")
     List<Long> findWishedProductIds(@Param("memberId") Long memberId, @Param("productIds") List<Long> productIds);
+
+    // 회원 탈퇴: 이 회원의 찜 전부 삭제
+    @Modifying
+    @Query("delete from WishlistEntity w where w.memberId = :memberId")
+    int deleteAllByMemberId(@Param("memberId") Long memberId);
 }
