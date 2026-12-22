@@ -135,6 +135,7 @@ public interface ProductRepository extends JpaRepository<ProductEntity, Long> {
               AND p.saleStatus IN ('ON_SALE', 'SOLD_OUT')
               AND po.enabled = 'Y'
               AND po.optionStatus IN ('ON_SALE', 'SOLD_OUT')
+              AND fs.modelPath is not null
               AND EXISTS (SELECT 1
                           FROM tblProductImage i
                           WHERE i.productOptionId = po.productOptionId
@@ -179,6 +180,7 @@ public interface ProductRepository extends JpaRepository<ProductEntity, Long> {
               AND p.saleStatus IN ('ON_SALE', 'SOLD_OUT')
               AND po.enabled = 'Y'
               AND po.optionStatus IN ('ON_SALE', 'SOLD_OUT')
+              AND fs.modelPath is not null
               AND EXISTS (SELECT 1
                           FROM tblProductImage i
                           WHERE i.productOptionId = po.productOptionId
