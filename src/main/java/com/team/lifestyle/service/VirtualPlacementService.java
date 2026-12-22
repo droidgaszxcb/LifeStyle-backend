@@ -547,7 +547,7 @@ public class VirtualPlacementService {
 							o.getDepthMm(), 
 							o.getHeightMm(), 
 							toThree(center),
-							null),
+							o.getModelUrl()),
 					encodeDepth(depth, mm),
 //					encodeEdges(edges),
 					new ViewInfo(maxYawDeg, maxPitchDeg),

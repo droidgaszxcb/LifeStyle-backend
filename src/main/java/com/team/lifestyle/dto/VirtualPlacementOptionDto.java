@@ -19,5 +19,5 @@ public class VirtualPlacementOptionDto {
     private final BigDecimal heightMm;
     private final Boolean soldOut;
     private final String placementImageUrl;
-
+    private final String modelUrl;				// 가구 glb 경로
 }
