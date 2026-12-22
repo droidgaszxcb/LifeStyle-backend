@@ -48,6 +48,15 @@ import com.team.lifestyle.support.TestEntities;
 @ExtendWith(MockitoExtension.class)
 class OrderCreateServiceTest {
 
+    @Test
+    @DisplayName("결제하기는 트랜잭션 없이 돈다 (붙이면 주문 하나가 DB 연결을 2개 써서 동시에 10명이 결제할 때 멈춘다)")
+    void createHasNoTransaction() throws Exception {
+        Class<?> type = OrderCreateService.class;
+        var transactional = org.springframework.transaction.annotation.Transactional.class;
+        assertFalse(type.isAnnotationPresent(transactional));
+        assertFalse(type.getMethod("create", Long.class, OrderCreateRequest.class).isAnnotationPresent(transactional));
+    }
+
     private static final Long ME = 2L;
 
     @Mock private CartService cartService;
@@ -189,7 +198,7 @@ class OrderCreateServiceTest {
 
     private OrderCreateRequest pay(String requestId, String phone, List<OrderLineRequest> lines, boolean saveAddress) {
         return new OrderCreateRequest(requestId, "DIRECT", lines, " 김민준 ", phone, "04524", "서울 중구 세종대로 110",
-                "101호", null, "kakao_pay", saveAddress, false, null);
+                "101호", null, "kakao_pay", saveAddress, false, null, null);
     }
 
     private OrderDetailDto detail(Long orderId) {
@@ -330,12 +339,63 @@ class OrderCreateServiceTest {
     @DisplayName("결제 입력 검사: 요청 ID·수령인·연락처·우편번호·주소·결제 수단 → 문제 칸을 모아서 400, 아무것도 조회하지 않는다")
     void createValidation() {
         OrderCreateRequest bad = new OrderCreateRequest(" ", "DIRECT", List.of(new OrderLineRequest(51L, 1)),
-                "", "123", "1234", "", null, "가".repeat(501), "BITCOIN", false, false, null);
+                "", "123", "1234", "", null, "가".repeat(501), "BITCOIN", false, false, null, null);
 
         BusinessException e = assertThrows(BusinessException.class, () -> orderCreateService.create(ME, bad));
 
         assertEquals(List.of("requestId", "recipientName", "recipientPhone", "postalCode", "address", "deliveryRequest", "paymentMethod"),
                 e.getErrors().stream().map(error -> error.field()).toList());
         verifyNoInteractions(orderRepository, cartService, orderPlacer);
+    }
+
+    private OrderCreateRequest payExpecting(Long expectedTotalAmount) {
+        return new OrderCreateRequest("req-1", "DIRECT", List.of(new OrderLineRequest(51L, 2)), "김민준", "010-1234-5678",
+                "04524", "서울 중구 세종대로 110", "101호", null, "CARD", false, false, null, expectedTotalAmount);
+    }
+
+    @Test
+    @DisplayName("주문서를 연 뒤 가격이 바뀌었으면 409 PRICE_CHANGED, 저장하지 않는다 (명세 F-ORD-03)")
+    void createPriceChanged() {
+        when(orderRepository.findByMemberIdAndRequestKey(any(), any())).thenReturn(Optional.empty());
+        when(cartService.describe(any())).thenReturn(List.of(line(null, 51L, 45000L, 2, CartItemStatus.AVAILABLE)));
+
+        BusinessException e = assertThrows(BusinessException.class, () -> orderCreateService.create(ME, payExpecting(78000L)));
+
+        assertEquals(ErrorCode.PRICE_CHANGED, e.getErrorCode());
+        assertEquals("expectedTotalAmount", e.getErrors().get(0).field());
+        assertEquals("결제 금액이 78,000원에서 90,000원으로 바뀌었습니다.", e.getErrors().get(0).message());
+        verifyNoInteractions(orderPlacer);
+    }
+
+    @Test
+    @DisplayName("주문서에서 본 금액이 지금과 같으면 그대로 주문한다")
+    void createSamePrice() {
+        when(orderRepository.findByMemberIdAndRequestKey(any(), any())).thenReturn(Optional.empty());
+        when(cartService.describe(any())).thenReturn(List.of(line(null, 51L, 45000L, 2, CartItemStatus.AVAILABLE)));
+
+        orderCreateService.create(ME, payExpecting(90000L));
+
+        verify(orderPlacer).place(eq(ME), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("같은 요청이 먼저 끝나서 품절로 보이면, 오류 대신 먼저 만들어진 주문으로 응답한다")
+    void soldOutByMyOwnFirstRequest() {
+        OrderCreateRequest request = pay("req-1", "010-1234-5678", List.of(new OrderLineRequest(51L, 1)), false);
+        // 해시를 먼저 얻어 둔다
+        when(orderRepository.findByMemberIdAndRequestKey(ME, "req-1")).thenReturn(Optional.empty());
+        when(cartService.describe(any())).thenReturn(List.of(line(null, 51L, 45000L, 1, CartItemStatus.AVAILABLE)));
+        orderCreateService.create(ME, request);
+        String hash = placedCommand().requestHash();
+
+        // 처음 조회 땐 없음 → 확인해 보니 품절 → 다시 조회하니 내 주문이 있음
+        when(orderRepository.findByMemberIdAndRequestKey(ME, "req-1")).thenReturn(Optional.empty(),
+                Optional.of(TestEntities.create(OrderEntity.class, "orderId", 100L, "requestHash", hash)));
+        when(cartService.describe(any())).thenReturn(List.of(line(null, 51L, 45000L, 1, CartItemStatus.SOLD_OUT)));
+        OrderDetailDto detail = detail(100L);
+        when(orderService.getOrder(ME, 100L)).thenReturn(detail);
+
+        assertSame(detail, orderCreateService.create(ME, request));
+        verify(orderPlacer).place(any(), any(), any(), any()); // 처음 한 번만 저장
     }
 }

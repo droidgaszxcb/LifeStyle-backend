@@ -74,7 +74,8 @@ public class OrderController {
             description = "주문서에서 받은 requestId + path·items + 받는 분·연락처·주소·요청사항 + paymentMethod(CARD/BANK_TRANSFER/KAKAO_PAY/NAVER_PAY) "
                     + "+ saveAddress·setDefault(·addressName). 가격은 서버가 다시 계산. 재고 차감(0이 되면 옵션 품절, 살 옵션이 없으면 상품 품절), "
                     + "주문·주문 상품·결제·상태 기록 저장, CART면 산 항목을 장바구니에서 삭제를 한 번에. 201 + 주문 상세. "
-                    + "같은 requestId·같은 내용이면 기존 주문을 그대로, 다른 내용이면 409. 살 수 없는 상품·재고 부족 409")
+                    + "같은 requestId·같은 내용이면 기존 주문을 그대로, 다른 내용이면 409 DUPLICATE_ORDER_REQUEST. 살 수 없는 상품·재고 부족 409. "
+                    + "expectedTotalAmount(선택) = 주문서에서 본 totalAmount. 지금 총액과 다르면 주문하지 않고 409 PRICE_CHANGED")
     @PostMapping
     public ResponseEntity<OrderDetailDto> create(@RequestBody(required = false) OrderCreateRequest request,
             @Parameter(hidden = true) @AuthenticationPrincipal CustomOAuth2User user) {

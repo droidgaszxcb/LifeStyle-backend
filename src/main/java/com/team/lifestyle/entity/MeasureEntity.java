@@ -26,4 +26,19 @@ public class MeasureEntity {
     private Long sizeId;
     private String measureCode;
     private BigDecimal measureValue;
+
+    // 관리자 상품 등록 (명세 F-ADM-03)
+    public static MeasureEntity create(Long productId, Long sizeId, String measureCode, BigDecimal measureValue) {
+        MeasureEntity entity = new MeasureEntity();
+        entity.productId = productId;
+        entity.sizeId = sizeId;
+        entity.measureCode = measureCode;
+        entity.measureValue = measureValue;
+        return entity;
+    }
+
+    // 관리자 상품 수정 (명세 F-ADM-05)
+    public void changeValue(BigDecimal measureValue) {
+        this.measureValue = measureValue;
+    }
 }

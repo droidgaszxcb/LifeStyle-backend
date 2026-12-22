@@ -75,18 +75,23 @@ public class OrderService {
                         memberId, orderStatus, pageRequest);
 
         // 2) 그 주문들의 상품을 한 번에 조회해서 주문 번호별로 묶는다
-        List<Long> orderIds = orders.getContent().stream().map(OrderEntity::getOrderId).toList();
-        List<OrderItemEntity> items = orderIds.isEmpty() ? List.of()
-                : orderItemRepository.findByOrderIdInOrderByOrderItemIdAsc(orderIds);
-        ItemLookup lookup = lookUp(items);
-        // groupingBy: 주문 번호가 같은 상품끼리 모은다. LinkedHashMap + toList로 조회 순서(orderItemId 순)를 유지
-        Map<Long, List<OrderItemDto>> itemsByOrder = items.stream().collect(Collectors.groupingBy(
-                OrderItemEntity::getOrderId, LinkedHashMap::new,
-                Collectors.mapping(lookup::toDto, Collectors.toList())));
+        Map<Long, List<OrderItemDto>> itemsByOrder =
+                itemsByOrder(orders.getContent().stream().map(OrderEntity::getOrderId).toList());
 
         // 3) 주문마다 상품 목록을 붙여서 응답 모양으로
         return PageResponseDto.from(orders,
                 order -> OrderSummaryDto.from(order, itemsByOrder.getOrDefault(order.getOrderId(), List.of())));
+    }
+
+    // 여러 주문의 상품을 한 번에 조회해서 주문 번호별로 묶는다 (관리자 주문 목록·상세도 같이 쓴다)
+    Map<Long, List<OrderItemDto>> itemsByOrder(List<Long> orderIds) {
+        List<OrderItemEntity> items = orderIds.isEmpty() ? List.of()
+                : orderItemRepository.findByOrderIdInOrderByOrderItemIdAsc(orderIds);
+        ItemLookup lookup = lookUp(items);
+        // groupingBy: 주문 번호가 같은 상품끼리 모은다. LinkedHashMap + toList로 조회 순서(orderItemId 순)를 유지
+        return items.stream().collect(Collectors.groupingBy(
+                OrderItemEntity::getOrderId, LinkedHashMap::new,
+                Collectors.mapping(lookup::toDto, Collectors.toList())));
     }
 
     // 주문 상세. 없으면 404, 남의 주문이면 403
@@ -147,7 +152,7 @@ public class OrderService {
     public OrderDetailDto cancel(Long memberId, Long orderId, OrderCancelRequest request) {
         // 1) 입력 검사 (DB 조회 전에)
         MemberCancelReason reason = parseCancelReason(request);
-        String detail = cancelDetail(request, reason);
+        String detail = cancelDetail(request.reasonDetail(), reason == MemberCancelReason.OTHER);
 
         // 2) 내 주문인지 (없으면 404, 남의 주문이면 403)
         OrderEntity order = findMine(memberId, orderId);
@@ -178,7 +183,8 @@ public class OrderService {
     }
 
     // 주문 상품 수량만큼 옵션 재고를 되돌리고, 품절이던 옵션·상품을 판매중으로
-    private void restoreStock(Long orderId, LocalDateTime now) {
+    // 관리자 주문 취소(AdminOrderService)도 같이 쓴다
+    void restoreStock(Long orderId, LocalDateTime now) {
         List<OrderItemEntity> items = orderItemRepository.findByOrderIdInOrderByOrderItemIdAsc(List.of(orderId));
         // 같은 옵션이 여러 줄이면 합친다. TreeMap = 옵션 번호 순서로 처리
         //   → 여러 주문이 동시에 같은 옵션들을 건드려도 항상 같은 순서로 잠가서 서로 기다리다 멈추는 일(데드락)을 줄인다
@@ -192,7 +198,9 @@ public class OrderService {
                 .filter(option -> "Y".equals(option.getEnabled()))
                 .map(ProductOptionEntity::getProductId).distinct().toList();
         if (!productIds.isEmpty()) {
-            productRepository.reopenSoldOut(productIds, ProductSaleStatus.SOLD_OUT, ProductSaleStatus.ON_SALE, now);
+            productRepository.lockAll(productIds);
+            productRepository.reopenSoldOut(productIds, ProductSaleStatus.SOLD_OUT, ProductSaleStatus.ON_SALE,
+                    ProductOptionStatus.ON_SALE, now);
         }
     }
 
@@ -211,12 +219,13 @@ public class OrderService {
     }
 
     // 직접 입력한 사유: 기타(OTHER)면 필수, 최대 500자(DB 컬럼 크기). 비어 있으면 null로 저장
-    private String cancelDetail(OrderCancelRequest request, MemberCancelReason reason) {
-        String detail = request.reasonDetail() == null ? null : request.reasonDetail().strip();
+    // required = 기타(OTHER) 사유를 골랐는지. 관리자 취소도 같이 쓴다
+    static String cancelDetail(String reasonDetail, boolean required) {
+        String detail = reasonDetail == null ? null : reasonDetail.strip();
         if (detail != null && detail.isEmpty()) {
             detail = null;
         }
-        if (reason == MemberCancelReason.OTHER && detail == null) {
+        if (required && detail == null) {
             throw new BusinessException(ErrorCode.INVALID_INPUT, "reasonDetail", "기타 사유를 입력해 주세요.");
         }
         if (detail != null && detail.length() > MAX_REASON_DETAIL) {
@@ -246,7 +255,7 @@ public class OrderService {
     }
 
     // 취소된 주문이면 마지막 "→ CANCELED" 기록에서 누가·왜 취소했는지 꺼낸다
-    private OrderDetailDto.Cancel toCancel(OrderEntity order, List<OrderStatusHistoryEntity> histories) {
+    static OrderDetailDto.Cancel toCancel(OrderEntity order, List<OrderStatusHistoryEntity> histories) {
         if (order.getOrderStatus() != OrderStatus.CANCELED) {
             return null;
         }
@@ -262,7 +271,7 @@ public class OrderService {
     }
 
     // "DELIVERED" 같은 문자열 → OrderStatus. 비었으면 전체(null), 없는 값이면 400
-    private OrderStatus parseStatus(String status) {
+    static OrderStatus parseStatus(String status) {
         if (status == null || status.isBlank()) {
             return null;
         }

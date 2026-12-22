@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -29,6 +30,8 @@ import com.team.lifestyle.exception.ErrorCode;
 import com.team.lifestyle.repository.CategoryRepository;
 import com.team.lifestyle.repository.ProductImageRepository;
 import com.team.lifestyle.repository.ProductQueryRepository;
+import com.team.lifestyle.repository.ProductTagRepository;
+import com.team.lifestyle.repository.ProductTagRepository.ProductTagName;
 import com.team.lifestyle.repository.WishlistRepository;
 import com.team.lifestyle.support.TestEntities;
 
@@ -43,6 +46,8 @@ class ProductServiceTest {
     private CategoryRepository categoryRepository;
     @Mock
     private WishlistRepository wishlistRepository;
+    @Mock
+    private ProductTagRepository productTagRepository;
 
     @InjectMocks
     private ProductService productService;
@@ -134,5 +139,44 @@ class ProductServiceTest {
 
         assertFalse(cards.get(0).isWished());
         verifyNoInteractions(wishlistRepository);
+    }
+
+    @Test
+    @DisplayName("카드마다 태그 이름을 붙인다: 상품 번호들로 한 번에 조회하고, 쿼리 순서를 지키며, 태그 없는 상품은 빈 배열")
+    void toCardsAddsTags() {
+        List<ProductEntity> products = List.of(
+                TestEntities.create(ProductEntity.class, "productId", 1L),
+                TestEntities.create(ProductEntity.class, "productId", 2L),
+                TestEntities.create(ProductEntity.class, "productId", 3L));
+        when(productTagRepository.findEnabledTagNames(List.of(1L, 2L, 3L))).thenReturn(List.of(
+                tagRow(1L, "캐주얼"), tagRow(1L, "오버핏"), tagRow(1L, "데일리"), tagRow(3L, "모던")));
+
+        List<ProductListDto> cards = productService.toCards(products, null);
+
+        assertEquals(List.of("캐주얼", "오버핏", "데일리"), cards.get(0).getTags());
+        assertEquals(List.of(), cards.get(1).getTags());
+        assertEquals(List.of("모던"), cards.get(2).getTags());
+        verify(productTagRepository).findEnabledTagNames(List.of(1L, 2L, 3L));
+    }
+
+    @Test
+    @DisplayName("상품이 없으면 태그를 조회하지 않는다")
+    void toCardsWithoutProductsSkipsTags() {
+        assertTrue(productService.toCards(List.of(), 5L).isEmpty());
+        verifyNoInteractions(productTagRepository);
+    }
+
+    private static ProductTagName tagRow(Long productId, String tagName) {
+        return new ProductTagName() {
+            @Override
+            public Long getProductId() {
+                return productId;
+            }
+
+            @Override
+            public String getTagName() {
+                return tagName;
+            }
+        };
     }
 }

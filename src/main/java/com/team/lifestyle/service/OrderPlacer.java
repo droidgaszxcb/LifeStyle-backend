@@ -47,12 +47,16 @@ public class OrderPlacer {
     private final ProductRepository productRepository;
     private final CartItemRepository cartItemRepository;
     private final AddressService addressService;
+    private final MemberService memberService;
 
     // 한 트랜잭션: 중간에 하나라도 실패하면(재고 부족 등) 주문·재고·장바구니가 전부 처음으로 돌아간다
     // items: 지금 가격으로 계산된 줄들 (요청 순서 그대로, 전부 구매 가능한 것만 들어온다)
     @Transactional
     public Long place(Long memberId, OrderCreateService.Command command, List<CartItemDto> items, LocalDateTime now) {
         long totalAmount = items.stream().mapToLong(item -> item.unitPrice() * item.quantity()).sum();
+
+        // 0) 회원을 잠그고 활성인지 확인: 탈퇴와 동시에 오면 한쪽만 된다 (탈퇴가 먼저면 404, 주문이 먼저면 탈퇴가 409)
+        memberService.lockActive(memberId);
 
         // 1) 주문을 "제일 먼저" 저장하고 바로 DB에 보낸다(flush)
         //    같은 requestId가 동시에 오면 두 번째 요청은 여기서 UNIQUE(memberId, requestKey)에 막힌다
@@ -78,6 +82,8 @@ public class OrderPlacer {
         }
         // 살 수 있는 옵션이 하나도 안 남은 상품은 품절로
         List<Long> productIds = items.stream().map(CartItemDto::productId).filter(Objects::nonNull).distinct().toList();
+        // 먼저 상품을 잠근다: 다른 옵션을 산 주문이 동시에 있으면 그 주문이 끝난 뒤의 재고를 보고 판단한다
+        productRepository.lockAll(productIds);
         productRepository.closeSoldOut(productIds, ProductSaleStatus.ON_SALE, ProductSaleStatus.SOLD_OUT,
                 ProductOptionStatus.ON_SALE, now);
 

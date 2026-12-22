@@ -25,4 +25,9 @@ public interface DeliveryAddressRepository extends JpaRepository<DeliveryAddress
             + "set a.isDefault = case when a.deliveryAddressId = :addressId then 'Y' else 'N' end "
             + "where a.memberId = :memberId")
     int setDefault(@Param("memberId") Long memberId, @Param("addressId") Long addressId);
+
+    // 회원 탈퇴: 이 회원의 배송지 전부 삭제
+    @Modifying
+    @Query("delete from DeliveryAddressEntity a where a.memberId = :memberId")
+    int deleteAllByMemberId(@Param("memberId") Long memberId);
 }

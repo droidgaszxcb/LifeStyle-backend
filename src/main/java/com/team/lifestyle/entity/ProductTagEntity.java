@@ -22,4 +22,12 @@ public class ProductTagEntity {
 
     private Long productId;
     private Long tagId;
+
+    // 관리자 상품 등록 (명세 F-ADM-03)
+    public static ProductTagEntity create(Long productId, Long tagId) {
+        ProductTagEntity entity = new ProductTagEntity();
+        entity.productId = productId;
+        entity.tagId = tagId;
+        return entity;
+    }
 }

@@ -61,4 +61,14 @@ class PageResponseDtoTest {
 
         assertEquals("size", e.getErrors().get(0).field());
     }
+
+    @Test
+    @DisplayName("JPA가 셀 수 없을 만큼 큰 page는 INVALID_INPUT (500이 아니라 400)")
+    void toPageRequestRejectsHugePage() {
+        BusinessException e = assertThrows(BusinessException.class,
+                () -> PageResponseDto.toPageRequest(Integer.MAX_VALUE, 20, Sort.unsorted()));
+
+        assertEquals(ErrorCode.INVALID_INPUT, e.getErrorCode());
+        assertEquals("page", e.getErrors().get(0).field());
+    }
 }

@@ -192,14 +192,17 @@ public class ProductQueryRepository {
     }
 
     // 색상 이름에 기본색이 들어간 색상이 하나라도 있는 상품 (예: 블루 → 라이트 블루, 블루 스트라이프)
+    // 사용 중인 옵션이 쓰는 색상만 (상세 화면과 같은 기준). 관리자가 뺀 색상도 지난 주문 때문에 행은 남아 있어서 걸러야 한다
     // color는 ProductService가 정해진 기본색(ProductColor)인지 미리 확인한다
     private BooleanExpression hasColor(String color) {
         if (color == null) {
             return null;
         }
         return JPAExpressions.selectOne()
-                .from(productColorEntity)
+                .from(productColorEntity, productOptionEntity)
                 .where(productColorEntity.productId.eq(productEntity.productId),
+                        productOptionEntity.productColorId.eq(productColorEntity.productColorId),
+                        productOptionEntity.enabled.eq(ENABLED),
                         productColorEntity.colorName.contains(color))
                 .exists();
     }

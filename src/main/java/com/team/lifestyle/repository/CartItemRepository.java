@@ -35,4 +35,9 @@ public interface CartItemRepository extends JpaRepository<CartItemEntity, Long> 
     @Modifying
     @Query("delete from CartItemEntity c where c.memberId = :memberId and c.cartItemId in :ids")
     int deleteMine(@Param("memberId") Long memberId, @Param("ids") List<Long> ids);
+
+    // 회원 탈퇴: 이 회원의 장바구니 전부 삭제
+    @Modifying
+    @Query("delete from CartItemEntity c where c.memberId = :memberId")
+    int deleteAllByMemberId(@Param("memberId") Long memberId);
 }

@@ -19,7 +19,6 @@ import java.util.stream.Collectors;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.team.lifestyle.dto.AddressDto;
@@ -44,9 +43,9 @@ import lombok.RequiredArgsConstructor;
 
 // 주문 만들기: 주문서 작성(F-ORD-01), 결제하기(F-ORD-03)
 // 화면이 보낸 가격은 믿지 않는다. 옵션 번호와 수량만 받아서 서버가 지금 가격·판매 상태로 다시 계산한다
+// 다른 서비스와 달리 클래스에 @Transactional을 붙이지 않는다 (이유는 create()의 설명)
 @Service
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
 public class OrderCreateService {
 
     // 한 주문에 담을 수 있는 옵션 수 (장바구니 한 번에 지우기와 같은 기준)
@@ -64,6 +63,7 @@ public class OrderCreateService {
     private final OrderService orderService;
 
     // 주문서 작성. 저장하지 않고 계산 결과 + 저장된 배송지 + 요청 ID만 돌려준다
+    @Transactional(readOnly = true)
     public OrderPreviewDto preview(Long memberId, OrderPreviewRequest request) {
         // 1) 입력 검사: 경로, 옵션 번호, 수량, 중복
         OrderPath path = parsePath(request == null ? null : request.path());
@@ -118,9 +118,10 @@ public class OrderCreateService {
     }
 
     // 결제하기 (모의 결제). 결과는 주문 상세와 같은 모양
-    // NOT_SUPPORTED = 이 메서드 자체는 트랜잭션 없이 돈다 (클래스의 readOnly를 끈다)
+    // 이 메서드에는 @Transactional을 붙이지 않는다 (NOT_SUPPORTED도 안 된다)
     //   → 저장은 OrderPlacer.place()의 트랜잭션에서 하고, 그게 실패하면 여기서 잡아 기존 주문을 다시 조회할 수 있다
-    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    //   → 붙이면 2)의 조회가 DB 연결을 끝까지 쥔 채 place()가 하나를 더 쓴다. 연결은 10개라서
+    //     10명이 동시에 결제하면 서로 연결을 기다리다 30초 뒤 모두 실패한다
     public OrderDetailDto create(Long memberId, OrderCreateRequest request) {
         // 1) 입력 검사 → 정리된 값 + 해시
         Command command = validate(request);
@@ -131,13 +132,16 @@ public class OrderCreateService {
             return replay(memberId, existing.get(), command);
         }
 
-        // 3) 장바구니 주문이면 장바구니 번호 찾기 (없으면 404), 지금 가격·판매 상태 다시 계산
-        Map<Long, Long> cartItemIdByOption = command.path() == OrderPath.CART
-                ? findInCart(memberId, command.lines()) : Map.of();
-        List<CartItemDto> items = cartService.describe(command.lines().stream()
-                .map(line -> new CartService.Line(cartItemIdByOption.get(line.optionId()), line.optionId(), line.quantity()))
-                .toList());
-        checkPurchasable(items);
+        // 3) 지금 살 수 있는지·가격이 그대로인지 다시 확인
+        List<CartItemDto> items;
+        try {
+            items = recheck(memberId, command, request.expectedTotalAmount());
+        } catch (BusinessException e) {
+            // 2)와 3) 사이에 같은 요청 ID의 주문이 끝났으면, 그 주문 때문에 품절·장바구니 비움이 된 것이다 → 오류 대신 그 주문으로 응답
+            OrderEntity first = orderRepository.findByMemberIdAndRequestKey(memberId, command.requestKey())
+                    .orElseThrow(() -> e);
+            return replay(memberId, first, command);
+        }
 
         // 4) 배송지를 저장하려는데 주소록이 꽉 찼으면 주문 전에 알려 준다 (주문까지 실패하지 않게)
         if (command.saveAddress()) {
@@ -163,12 +167,34 @@ public class OrderCreateService {
         return orderService.getOrder(memberId, orderId);
     }
 
+    // 장바구니 주문이면 장바구니 번호를 찾고(없으면 404), 지금 가격·판매 상태를 다시 계산해서 확인한다 (못 사거나 가격이 바뀌었으면 409)
+    private List<CartItemDto> recheck(Long memberId, Command command, Long expectedTotalAmount) {
+        Map<Long, Long> cartItemIdByOption = command.path() == OrderPath.CART
+                ? findInCart(memberId, command.lines()) : Map.of();
+        List<CartItemDto> items = cartService.describe(command.lines().stream()
+                .map(line -> new CartService.Line(cartItemIdByOption.get(line.optionId()), line.optionId(), line.quantity()))
+                .toList());
+        checkPurchasable(items);
+        checkPrice(expectedTotalAmount, items);
+        return items;
+    }
+
     // 이미 만든 주문: 내용이 같으면 그 주문을 그대로 돌려주고(새로 만들지 않음), 다르면 409
     private OrderDetailDto replay(Long memberId, OrderEntity order, Command command) {
         if (!order.getRequestHash().equals(command.requestHash())) {
             throw new BusinessException(ErrorCode.DUPLICATE_ORDER_REQUEST);
         }
         return orderService.getOrder(memberId, order.getOrderId());
+    }
+
+    // 주문서를 연 뒤 가격이 바뀌었으면 주문을 만들지 않고 409 (명세 F-ORD-03). 화면은 주문서를 다시 열어 새 금액을 보여 준다
+    private void checkPrice(Long expectedTotalAmount, List<CartItemDto> items) {
+        long totalAmount = items.stream().mapToLong(item -> item.unitPrice() * item.quantity()).sum() + SHIPPING_FEE;
+        if (expectedTotalAmount != null && expectedTotalAmount != totalAmount) {
+            throw new BusinessException(ErrorCode.PRICE_CHANGED, "expectedTotalAmount",
+                    "결제 금액이 " + String.format("%,d", expectedTotalAmount) + "원에서 "
+                            + String.format("%,d", totalAmount) + "원으로 바뀌었습니다.");
+        }
     }
 
     // 결제 직전 다시 확인: 하나라도 못 사면 409, 어떤 줄이 왜 안 되는지 모두 알려 준다

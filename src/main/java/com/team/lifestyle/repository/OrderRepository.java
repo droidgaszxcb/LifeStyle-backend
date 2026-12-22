@@ -33,6 +33,21 @@ public interface OrderRepository extends JpaRepository<OrderEntity, Long> {
     int cancelIfStatusIn(@Param("orderId") Long orderId, @Param("allowed") Collection<OrderStatus> allowed,
             @Param("canceled") OrderStatus canceled, @Param("now") LocalDateTime now);
 
+    // 관리자 배송 상태 변경: 지금 상태가 from일 때만 to로. 바뀐 줄 수(0 또는 1)
+    // 두 번 눌러도, 그 사이 회원이 취소해도 두 번째 요청은 0이 돼서 단계를 건너뛰지 않는다
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update OrderEntity o set o.orderStatus = :to where o.orderId = :orderId and o.orderStatus = :from")
+    int changeStatusIf(@Param("orderId") Long orderId, @Param("from") OrderStatus from, @Param("to") OrderStatus to);
+
     // 같은 결제 요청(requestId)으로 이미 만든 주문 (UNIQUE(memberId, requestKey))
     Optional<OrderEntity> findByMemberIdAndRequestKey(Long memberId, String requestKey);
+
+    // 회원 탈퇴 가능 여부: 진행 중(주문 완료·배송 준비·배송 중)인 주문이 있는지
+    boolean existsByMemberIdAndOrderStatusIn(Long memberId, Collection<OrderStatus> statuses);
+
+    // 회원 탈퇴: 지난 주문에 복사해 둔 받는 사람·주소를 비운다 (주문 금액·상품 기록은 남김)
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update OrderEntity o set o.recipientName = null, o.recipientPhone = null, o.postalCode = null, "
+            + "o.address = null, o.detailAddress = null, o.deliveryRequest = null where o.memberId = :memberId")
+    int clearShippingByMemberId(@Param("memberId") Long memberId);
 }

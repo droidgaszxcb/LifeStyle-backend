@@ -93,7 +93,7 @@ public class AiUsageService {
 		Long memberId = usageEntity.getMemberId();
 
 		// 1. db 락
-		memberRepository.findByIdForUpdate(memberId)
+		memberRepository.findForUpdate(memberId)
 				.orElseThrow(() -> new BusinessException(ErrorCode.MEMBER_NOT_FOUND));
 
 		// 2. 120초 지난 요청 정리
