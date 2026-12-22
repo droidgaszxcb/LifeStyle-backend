@@ -120,7 +120,8 @@ public interface ProductRepository extends JpaRepository<ProductEntity, Long> {
                   						WHERE i.productOptionId = po.productOptionId
                   						AND i.imageType = 'PLACEMENT'
                   						ORDER BY i.sortOrder, i.productImageId
-                  						LIMIT 1) AS placementImageUrl
+                  						LIMIT 1) AS placementImageUrl,
+                   	:imageBaseUrl || fs.modelPath AS modelUrl
             FROM tblProductOption po
             JOIN tblProduct p
               ON p.productId = po.productId
@@ -163,7 +164,8 @@ public interface ProductRepository extends JpaRepository<ProductEntity, Long> {
                   						WHERE i.productOptionId = po.productOptionId
                   						AND i.imageType = 'PLACEMENT'
                   						ORDER BY i.sortOrder, i.productImageId
-                  						LIMIT 1) AS placementImageUrl
+                  						LIMIT 1) AS placementImageUrl,
+                   :imageBaseUrl || fs.modelPath AS modelUrl
             FROM tblProductOption po
             JOIN tblProduct p
               ON p.productId = po.productId
