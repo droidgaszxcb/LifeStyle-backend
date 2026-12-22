@@ -31,7 +31,8 @@ spring:
 
   ai:
     model:
-      # 임베딩은 Gemini를 쓰므로 OpenAI 임베딩은 끔 (채팅은 그대로 OpenAI)
+      # 채팅과 임베딩 모두 Gemini를 씀. 채팅을 OpenAI로 되돌리려면 chat을 openai로 바꾸면 됨
+      chat: google-genai
       embedding: google-genai
     openai:
       api-key: ${OPENAI_API_KEY}
@@ -42,10 +43,15 @@ spring:
         max-completion-tokens: 1024
     google:
       genai:
+        api-key: ${GEMINI_API_KEY}
+        chat:
+          model: ${GEMINI_CHAT_MODEL:gemini-3.5-flash-lite}
+          temperature: 0.2
+          max-output-tokens: 1024
         embedding:
           api-key: ${GEMINI_API_KEY}
           text:
-            model: ${GEMINI_EMBEDDING_MODEL:gemini-embedding-2}
+            model: ${GEMINI_EMBEDDING_MODEL:gemini-embedding-001}
             # 기본 3072차원은 pgvector HNSW 한도(2000)를 넘어서 1536으로 줄임. vector_store의 vector(1536)과 같아야 함
             dimensions: 1536
     vectorstore:
