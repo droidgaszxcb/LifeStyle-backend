@@ -62,7 +62,7 @@ spring:
 # PostgreSQL 전용 DataSource 구성 시 바인딩할 사용자 정의 속성
 app:
   image:
-    upload-dir: C:/lifestyle/uploads/
+    upload-dir: ${UPLOAD_DIR:C:/lifestyle/uploads/}
     base-url: /images/
 # 가상 피팅 인물 이미지 임시 저장소
   fitting:
