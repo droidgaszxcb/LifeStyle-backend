@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.util.Arrays;
 import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
@@ -86,19 +87,36 @@ class ProductServiceTest {
         when(productQueryRepository.search(any(), any(), any(), any())).thenReturn(Page.empty());
         ProductSearchCondition condition = new ProductSearchCondition();
         condition.setKeyword("   ");
-        condition.setColor(" 블랙 ");
+        condition.setColor(List.of(" 블랙 "));
 
         productService.getProducts(condition, null);
 
         assertNull(condition.getKeyword());
-        assertEquals("블랙", condition.getColor());
+        assertEquals(List.of("블랙"), condition.getColor());
+    }
+
+    @Test
+    @DisplayName("여러 개 고른 조건은 빈 값과 중복을 빼고, 남은 게 없으면 조건 없음(null)이다")
+    void cleansMultiSelect() {
+        when(productQueryRepository.search(any(), any(), any(), any())).thenReturn(Page.empty());
+        ProductSearchCondition condition = new ProductSearchCondition();
+        condition.setColor(List.of("블랙", " 화이트", "블랙", ""));
+        condition.setSizeId(Arrays.asList(1L, null, 2L, 1L));
+        condition.setBrandId(List.of());
+
+        productService.getProducts(condition, null);
+
+        assertEquals(List.of("블랙", "화이트"), condition.getColor());
+        assertEquals(List.of(1L, 2L), condition.getSizeId());
+        assertNull(condition.getBrandId());
+        assertNull(condition.getMaterialId());
     }
 
     @Test
     @DisplayName("기본색 목록에 없는 색상(자세한 이름 포함)이면 INVALID_INPUT이다")
     void rejectsUnknownColor() {
         ProductSearchCondition condition = new ProductSearchCondition();
-        condition.setColor("라이트 블루");
+        condition.setColor(List.of("블랙", "라이트 블루")); // 하나라도 틀리면 거절
 
         BusinessException e = assertThrows(BusinessException.class, () -> productService.getProducts(condition, null));
 

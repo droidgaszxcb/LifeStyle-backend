@@ -1,0 +1,47 @@
+name: lifestyle
+
+services:
+  # 파이썬 AI 서버
+  ai:
+    build: /opt/lifestyle/ai-server
+    image: lifestyle-ai
+    network_mode: host
+    user: "1000:1000"
+    env_file:
+      - path: /opt/lifestyle/ai.env
+        format: raw
+    environment:
+      AI_SERVER_THREADS: "2"
+    volumes:
+      - /opt/lifestyle/ai-server/models:/app/models:ro
+    restart: unless-stopped
+
+  # Spring
+  app:
+    build: /opt/lifestyle/backend
+    image: lifestyle-app
+    network_mode: host
+    user: "1000:1000"
+    env_file:
+      - path: /opt/lifestyle/app.env
+        format: raw
+      - path: /opt/lifestyle/ai.env
+        format: raw
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      SERVER_ADDRESS: 127.0.0.1
+    volumes:
+      - /opt/lifestyle/uploads:/opt/lifestyle/uploads
+      - /opt/lifestyle/private:/opt/lifestyle/private
+      - /opt/lifestyle/models:/opt/lifestyle/models:ro
+    depends_on:
+      - ai
+    restart: unless-stopped
+
+  # 프론트
+  web:
+    build: /opt/lifestyle/frontend
+    image: lifestyle-web
+    ports:
+      - "127.0.0.1:8081:80"
+    restart: unless-stopped

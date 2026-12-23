@@ -66,7 +66,7 @@ class AdminProductImageServiceTest {
 
     private AdminProductImageRequest request(String type, Long colorId, Long optionId, Integer sortOrder) {
         AdminProductImageRequest request = new AdminProductImageRequest();
-        request.setImage(new MockMultipartFile("image", "a.jpg", "image/jpeg", new byte[] { 1 }));
+        request.setImage(new MockMultipartFile("image", "a.jpg", "image/jpeg", new byte[] { (byte) 0xFF, (byte) 0xD8, (byte) 0xFF }));
         request.setImageType(type);
         request.setProductColorId(colorId);
         request.setProductOptionId(optionId);

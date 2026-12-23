@@ -1,5 +1,7 @@
 package com.team.lifestyle.dto;
 
+import java.util.List;
+
 import lombok.Getter;
 import lombok.Setter;
 
@@ -11,10 +13,12 @@ public class ProductSearchCondition {
 
     private Long categoryId;
     private String keyword;
-    private Long brandId;
-    private String color;
-    private Long sizeId;
-    private Long materialId;
+    // 여러 개 고를 수 있는 조건: 같은 이름을 반복해서 보낸다 (예: color=블랙&color=화이트). 하나만 보내도 된다
+    // 같은 조건 안에서는 "또는", 서로 다른 조건끼리는 "그리고"
+    private List<Long> brandId;
+    private List<String> color;
+    private List<Long> sizeId;
+    private List<Long> materialId;
     private Long minPrice;
     private Long maxPrice;
 
