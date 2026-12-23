@@ -41,3 +41,4 @@ out/
 
 # Local Docker Compose credentials
 /.env
+*.env
