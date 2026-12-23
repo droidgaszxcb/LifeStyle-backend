@@ -125,7 +125,8 @@ public class AdminDashboardService {
         Double seconds = byRequest ? row.requestSeconds() : row.callSeconds();
         Double successRate = completed + failed == 0 ? null : round1(completed * 100.0 / (completed + failed));
         return new AdminDashboardDto.AiUsage(row.featureType(), row.requestCount(), row.callCount(), successRate,
-                seconds == null ? null : round1(seconds), row.cost(), row.costCurrency());
+                seconds == null ? null : round1(seconds), row.totalTokens(),
+                row.cost(), row.costCurrency());
     }
 
     // DB는 값이 있는 칸만 주므로, 기간의 모든 날(달)을 만들고 빈칸은 0으로 채운다

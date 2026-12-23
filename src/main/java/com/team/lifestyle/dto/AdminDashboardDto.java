@@ -39,9 +39,10 @@ public record AdminDashboardDto(
 
     // AI 기능 유형별 (요청 시각 기준). requestCount = 회원 요청 수, callCount = 외부 AI 호출 수,
     // successRate = 끝난 요청 중 성공 % (끝난 요청이 없으면 null), averageSeconds = 성공한 요청의 평균 처리 시간(초),
-    // cost = 예상 비용 합계, costCurrency = 비용 통화
+    // totalTokens = 입력 + 출력 토큰 합계 (토큰 기록이 하나도 없으면 null → 화면에서 0과 구분),
+    // cost = 예상 비용 합계, costCurrency = 비용 통화 (지금은 비용을 저장하는 기능이 없어서 0)
     public record AiUsage(String featureType, long requestCount, long callCount, Double successRate,
-            Double averageSeconds, BigDecimal cost, String costCurrency) {
+            Double averageSeconds, Long totalTokens, BigDecimal cost, String costCurrency) {
     }
 
     // 그래프 한 칸. date = 그날 (월별이면 그달 1일). 값이 없는 칸도 0으로 채운다

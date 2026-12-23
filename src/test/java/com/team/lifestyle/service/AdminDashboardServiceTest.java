@@ -119,15 +119,17 @@ class AdminDashboardServiceTest {
     @DisplayName("AI: 끝난 요청 중 성공 %, 요청 행이 없는 기능은 호출 행 기준, 끝난 게 없으면 null")
     void aiUsage() {
         when(repository.aiUsages(any(), any())).thenReturn(List.of(
-                new AiRow("FITTING", 3, 4, 2, 1, 12.345, 3, 1, 9.0, new BigDecimal("0.30000000"), "USD"),
-                new AiRow("EMBEDDING", 0, 5, 0, 0, null, 4, 1, 0.84, new BigDecimal("0.00010000"), "USD"),
-                new AiRow("AI_SEARCH", 2, 0, 0, 0, null, 0, 0, null, BigDecimal.ZERO, null)));
+                new AiRow("FITTING", 3, 4, 2, 1, 12.345, 3, 1, 9.0, 5700L, new BigDecimal("0.30000000"), "USD"),
+                new AiRow("EMBEDDING", 0, 5, 0, 0, null, 4, 1, 0.84, 800L, new BigDecimal("0.00010000"), "USD"),
+                new AiRow("AI_SEARCH", 2, 0, 0, 0, null, 0, 0, null, null, BigDecimal.ZERO, null)));
 
         List<AdminDashboardDto.AiUsage> ai = service.getDashboard(null, null, null, null, TODAY).aiUsages();
-        assertEquals(new AdminDashboardDto.AiUsage("FITTING", 3, 4, 66.7, 12.3, new BigDecimal("0.30000000"), "USD"), ai.get(0));
+        assertEquals(new AdminDashboardDto.AiUsage("FITTING", 3, 4, 66.7, 12.3, 5700L,
+                new BigDecimal("0.30000000"), "USD"), ai.get(0));
         assertEquals(List.of(80.0, 0.8), List.of(ai.get(1).successRate(), ai.get(1).averageSeconds()));
         assertNull(ai.get(2).successRate()); // 아직 처리 중인 요청만 있음
         assertNull(ai.get(2).averageSeconds());
+        assertNull(ai.get(2).totalTokens()); // 토큰 기록이 없으면 0이 아니라 null
     }
 
     @Test
