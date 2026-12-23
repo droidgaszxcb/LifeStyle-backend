@@ -1,6 +1,5 @@
-package com.team.lifestyle.RAG;
+package com.team.lifestyle.rag.recommend;
 
-import lombok.RequiredArgsConstructor;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.stereotype.Service;
 

@@ -1,4 +1,4 @@
-package com.team.lifestyle.RAG;
+package com.team.lifestyle.rag;
 
 import org.mockito.Mockito;
 import org.springframework.ai.chat.client.ChatClient;
