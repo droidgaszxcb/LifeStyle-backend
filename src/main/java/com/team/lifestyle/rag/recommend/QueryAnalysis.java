@@ -1,4 +1,4 @@
-package com.team.lifestyle.RAG;
+package com.team.lifestyle.rag.recommend;
 
 public record QueryAnalysis(
         boolean searchable, //우리가 파는 물건인지

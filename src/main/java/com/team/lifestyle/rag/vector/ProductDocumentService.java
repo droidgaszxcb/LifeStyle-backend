@@ -1,4 +1,4 @@
-package com.team.lifestyle.RAG;
+package com.team.lifestyle.rag.vector;
 
 import com.team.lifestyle.dto.ProductDetailDto;
 import com.team.lifestyle.service.ProductDetailService;
@@ -36,10 +36,15 @@ public class ProductDocumentService {
         return sb.toString();
     }
 
+    // 상품 번호로 만드는 벡터 번호. 같은 상품이면 항상 같아서 다시 저장하면 덮어쓴다
+    public static String documentId(Long productId) {
+        return UUID.nameUUIDFromBytes(("product: " + productId).getBytes(StandardCharsets.UTF_8)).toString();
+    }
+
     public Document toDocument(Long productId) {
         ProductDetailDto p = productDetailService.getProduct(productId, null);
 
-        String id = UUID.nameUUIDFromBytes(("product: " + productId).getBytes(StandardCharsets.UTF_8)).toString();
+        String id = documentId(productId);
         String text = toText(p);
         Map<String, Object> metadata = Map.of(
                 "productId", p.getProductId(),

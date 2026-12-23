@@ -1,4 +1,4 @@
-package com.team.lifestyle.RAG;
+package com.team.lifestyle.rag.recommend;
 
 import com.team.lifestyle.dto.CustomOAuth2User;
 import io.swagger.v3.oas.annotations.Operation;
