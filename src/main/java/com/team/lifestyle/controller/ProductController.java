@@ -32,7 +32,8 @@ public class ProductController {
 
     @Operation(summary = "상품 목록·검색·필터",
             description = "판매 중·품절 상품을 페이지로 조회. 모든 조건은 선택. "
-                    + "categoryId(하위 카테고리 포함), keyword(상품명·브랜드·태그·카테고리), brandId, color, sizeId, materialId, "
+                    + "categoryId(하위 카테고리 포함), keyword(상품명·브랜드·태그·카테고리), "
+                    + "brandId·color·sizeId·materialId(여러 개 가능, 예: color=블랙&color=화이트. 같은 조건끼리는 또는, 다른 조건끼리는 그리고), "
                     + "minPrice·maxPrice, 가구 치수 mm(minWidth~maxHeight). sort = latest(기본) / priceAsc / priceDesc / rating. "
                     + "로그인 상태이면 카드에 찜 여부(wished) 포함. 카드마다 태그 이름 tags(사용 중지 태그 제외, 없으면 [])")
     @GetMapping

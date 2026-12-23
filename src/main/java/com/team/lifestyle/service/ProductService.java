@@ -5,6 +5,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 
@@ -113,8 +114,11 @@ public class ProductService {
     // 입력값 정리와 범위 확인
     private void validate(ProductSearchCondition condition) {
         condition.setKeyword(trimToNull(condition.getKeyword()));
-        condition.setColor(trimToNull(condition.getColor()));
-        if (condition.getColor() != null && !ProductColor.isValid(condition.getColor())) {
+        condition.setColor(cleanList(condition.getColor(), this::trimToNull));
+        condition.setBrandId(cleanList(condition.getBrandId(), Function.identity()));
+        condition.setSizeId(cleanList(condition.getSizeId(), Function.identity()));
+        condition.setMaterialId(cleanList(condition.getMaterialId(), Function.identity()));
+        if (condition.getColor() != null && !condition.getColor().stream().allMatch(ProductColor::isValid)) {
             throw new BusinessException(ErrorCode.INVALID_INPUT, "color", "정해진 색상이 아닙니다.");
         }
 
@@ -122,6 +126,15 @@ public class ProductService {
         checkRange("minWidth", "maxWidth", toLong(condition.getMinWidth()), toLong(condition.getMaxWidth()));
         checkRange("minDepth", "maxDepth", toLong(condition.getMinDepth()), toLong(condition.getMaxDepth()));
         checkRange("minHeight", "maxHeight", toLong(condition.getMinHeight()), toLong(condition.getMaxHeight()));
+    }
+
+    // 여러 개 고르는 조건 정리: 빈 값과 중복을 빼고, 남은 게 없으면 조건 없음(null)
+    private <T> List<T> cleanList(List<T> values, Function<T, T> cleaner) {
+        if (values == null) {
+            return null;
+        }
+        List<T> cleaned = values.stream().filter(Objects::nonNull).map(cleaner).filter(Objects::nonNull).distinct().toList();
+        return cleaned.isEmpty() ? null : cleaned;
     }
 
     // 최솟값·최댓값은 0 이상이고, 둘 다 있으면 최솟값 <= 최댓값
