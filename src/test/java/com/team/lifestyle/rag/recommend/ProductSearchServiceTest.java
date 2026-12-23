@@ -1,4 +1,4 @@
-package com.team.lifestyle.RAG;
+package com.team.lifestyle.rag.recommend;
 
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
