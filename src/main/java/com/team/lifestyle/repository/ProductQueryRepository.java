@@ -12,6 +12,8 @@ import static com.team.lifestyle.entity.QReviewEntity.reviewEntity;
 import static com.team.lifestyle.entity.QTagEntity.tagEntity;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -51,6 +53,9 @@ import lombok.RequiredArgsConstructor;
 public class ProductQueryRepository {
 
     private static final String ENABLED = "Y";
+
+    // 검색어에서 쓰는 최대 단어 수 (단어마다 조건이 붙으므로, 아주 긴 검색어로 쿼리가 커지는 것을 막는다)
+    private static final int MAX_KEYWORD_WORDS = 10;
 
     private final JPAQueryFactory factory;
 
@@ -155,12 +160,32 @@ public class ProductQueryRepository {
         return builder;
     }
 
-    // 키워드: 상품명 · 브랜드명 · 태그명 · 카테고리명(상품의 카테고리 또는 그 상위 카테고리)
+    // 검색어를 단어로 나눈다: 띄어쓰기와 #에서 자르고 중복은 뺀다 (예: "#가을 셔츠" → 가을, 셔츠)
+    // 화면이 태그를 #가을로 보여 줘서 그대로 검색하는 경우가 있다. #만 넣으면 나눌 단어가 없으므로 그대로 찾는다
+    static List<String> splitKeyword(String keyword) {
+        List<String> words = Arrays.stream(keyword.split("(?U)[\\s#]+"))
+                .filter(word -> !word.isEmpty())
+                .distinct()
+                .limit(MAX_KEYWORD_WORDS)
+                .toList();
+        return words.isEmpty() ? List.of(keyword) : words;
+    }
+
+    // 키워드: 단어가 여러 개면 모두 맞는 상품만 (예: "가을 셔츠" → 가을에도 맞고 셔츠에도 맞는 상품)
     private BooleanBuilder keywordMatches(String keyword) {
         BooleanBuilder builder = new BooleanBuilder();
         if (keyword == null) {
             return builder;
         }
+        for (String word : splitKeyword(keyword)) {
+            builder.and(wordMatches(word));
+        }
+        return builder;
+    }
+
+    // 단어 하나: 상품명 · 브랜드명 · 태그명 · 카테고리명(상품의 카테고리 또는 그 상위 카테고리) 중 하나에 들어 있으면 된다
+    private BooleanBuilder wordMatches(String keyword) {
+        BooleanBuilder builder = new BooleanBuilder();
 
         QCategoryEntity parent = new QCategoryEntity("parentCategory");
         QBrandEntity keywordBrand = new QBrandEntity("keywordBrand");
@@ -310,21 +335,22 @@ public class ProductQueryRepository {
         return result;
     }
 
-    // 상품의 카테고리(또는 그 상위 카테고리) 이름이 키워드와 같으면 0, 아니면 1 → 오름차순이면 일치한 상품이 먼저
-    // 예: "셔츠" 검색 → 셔츠 카테고리 상품이 먼저, 이름에만 "셔츠"가 들어간 티셔츠·데님 셔츠 등은 그 뒤
+    // 상품의 카테고리(또는 그 상위 카테고리) 이름이 키워드 전체나 그중 한 단어와 같으면 0, 아니면 1 → 오름차순이면 일치한 상품이 먼저
+    // 예: "셔츠"·"가을 셔츠" 검색 → 셔츠 카테고리 상품이 먼저, 이름에만 "셔츠"가 들어간 티셔츠·데님 셔츠 등은 그 뒤
     private OrderSpecifier<Integer> categoryMatchFirst(String keyword) {
         QCategoryEntity matched = new QCategoryEntity("matchedCategory");
         QCategoryEntity matchedParent = new QCategoryEntity("matchedParentCategory");
-        String lowerKeyword = keyword.toLowerCase();
+        List<String> names = new ArrayList<>(splitKeyword(keyword.toLowerCase()));
+        names.add(keyword.toLowerCase()); // 띄어쓰기가 있는 카테고리 이름도 찾게 전체도 넣는다
 
         BooleanExpression categoryMatches = productEntity.categoryId.in(
                 JPAExpressions.select(matched.categoryId)
                         .from(matched)
-                        .where(matched.categoryName.lower().eq(lowerKeyword)
+                        .where(matched.categoryName.lower().in(names)
                                 .or(matched.parentCategoryId.in(
                                         JPAExpressions.select(matchedParent.categoryId)
                                                 .from(matchedParent)
-                                                .where(matchedParent.categoryName.lower().eq(lowerKeyword))))));
+                                                .where(matchedParent.categoryName.lower().in(names))))));
 
         return new CaseBuilder()
                 .when(categoryMatches).then(0)
