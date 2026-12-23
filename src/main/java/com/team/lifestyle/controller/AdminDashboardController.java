@@ -24,7 +24,7 @@ public class AdminDashboardController {
     @Operation(summary = "통계 대시보드",
             description = "period = today / 7d / 30d / thisMonth / lastMonth (기본 7d) 또는 from·to (2026-12-01, 종료일 포함, period와 같이 못 보냄). "
                     + "unit = day / month (기본 day, 일별은 366일·월별은 60개월까지). "
-                    + "기간 기준: 신규·로그인 회원, 주문·취소 건수, 취소 안 된 결제액, 카테고리별 판매량, AI 유형별 횟수·비용·성공률·평균 시간, 일별·월별 그래프. "
+                    + "기간 기준: 신규·로그인 회원, 주문·취소 건수, 취소 안 된 결제액, 카테고리별 판매량, AI 유형별 횟수·성공률·평균 시간·토큰 합계(기록 없으면 null)·비용, 일별·월별 그래프. "
                     + "지금 기준: 전체·활성 회원, 상품·품절 수. 회원 수에 관리자는 빠진다")
     @GetMapping("/dashboard")
     public AdminDashboardDto getDashboard(

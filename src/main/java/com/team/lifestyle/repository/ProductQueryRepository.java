@@ -60,7 +60,7 @@ public class ProductQueryRepository {
         BooleanBuilder where = new BooleanBuilder();
         where.and(productEntity.saleStatus.in(saleStatuses));
         where.and(categoryIn(categoryIds));
-        where.and(brandEq(condition.getBrandId()));
+        where.and(brandIn(condition.getBrandId()));
         where.and(priceBetween(condition.getMinPrice(), condition.getMaxPrice()));
         where.and(keywordMatches(condition.getKeyword()));
         where.and(hasColor(condition.getColor()));
@@ -140,8 +140,8 @@ public class ProductQueryRepository {
         return categoryIds == null ? null : productEntity.categoryId.in(categoryIds);
     }
 
-    private BooleanExpression brandEq(Long brandId) {
-        return brandId == null ? null : productEntity.brand.brandId.eq(brandId);
+    private BooleanExpression brandIn(List<Long> brandIds) {
+        return brandIds == null ? null : productEntity.brand.brandId.in(brandIds);
     }
 
     private BooleanBuilder priceBetween(Long minPrice, Long maxPrice) {
@@ -193,40 +193,42 @@ public class ProductQueryRepository {
 
     // 색상 이름에 기본색이 들어간 색상이 하나라도 있는 상품 (예: 블루 → 라이트 블루, 블루 스트라이프)
     // 사용 중인 옵션이 쓰는 색상만 (상세 화면과 같은 기준). 관리자가 뺀 색상도 지난 주문 때문에 행은 남아 있어서 걸러야 한다
-    // color는 ProductService가 정해진 기본색(ProductColor)인지 미리 확인한다
-    private BooleanExpression hasColor(String color) {
-        if (color == null) {
+    // 여러 개면 그중 하나라도 맞는 상품. colors는 ProductService가 정해진 기본색(ProductColor)인지 미리 확인한다
+    private BooleanExpression hasColor(List<String> colors) {
+        if (colors == null) {
             return null;
         }
+        BooleanBuilder anyColor = new BooleanBuilder();
+        colors.forEach(color -> anyColor.or(productColorEntity.colorName.contains(color)));
         return JPAExpressions.selectOne()
                 .from(productColorEntity, productOptionEntity)
                 .where(productColorEntity.productId.eq(productEntity.productId),
                         productOptionEntity.productColorId.eq(productColorEntity.productColorId),
                         productOptionEntity.enabled.eq(ENABLED),
-                        productColorEntity.colorName.contains(color))
+                        anyColor)
                 .exists();
     }
 
-    private BooleanExpression hasSize(Long sizeId) {
-        if (sizeId == null) {
+    private BooleanExpression hasSize(List<Long> sizeIds) {
+        if (sizeIds == null) {
             return null;
         }
         return JPAExpressions.selectOne()
                 .from(productOptionEntity)
                 .where(productOptionEntity.productId.eq(productEntity.productId),
                         productOptionEntity.enabled.eq(ENABLED),
-                        productOptionEntity.sizeId.eq(sizeId))
+                        productOptionEntity.sizeId.in(sizeIds))
                 .exists();
     }
 
-    private BooleanExpression hasMaterial(Long materialId) {
-        if (materialId == null) {
+    private BooleanExpression hasMaterial(List<Long> materialIds) {
+        if (materialIds == null) {
             return null;
         }
         return JPAExpressions.selectOne()
                 .from(productMaterialEntity)
                 .where(productMaterialEntity.productId.eq(productEntity.productId),
-                        productMaterialEntity.materialId.eq(materialId))
+                        productMaterialEntity.materialId.in(materialIds))
                 .exists();
     }
 

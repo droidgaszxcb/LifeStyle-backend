@@ -70,7 +70,8 @@ class AdminDashboardControllerTest {
                 new AdminDashboardDto.Products(224, 222, 1, 1),
                 new AdminDashboardDto.Orders(5, 1, 120000),
                 List.of(new AdminDashboardDto.CategorySales(4L, "티셔츠", "의류", 7, 210000)),
-                List.of(new AdminDashboardDto.AiUsage("FITTING", 3, 4, 66.7, 12.3, new BigDecimal("0.3"), "USD")),
+                List.of(new AdminDashboardDto.AiUsage("FITTING", 3, 4, 66.7, 12.3, 5700L,
+                        new BigDecimal("0.3"), "USD")),
                 List.of(new AdminDashboardDto.Point(day, 1, 2, 0, 50000))));
 
         mockMvc.perform(get("/api/admin/dashboard").param("from", "2026-12-01").param("to", "2026-12-07").param("unit", "day")
@@ -80,6 +81,7 @@ class AdminDashboardControllerTest {
                 .andExpect(jsonPath("$.members.newMembers").value(3))
                 .andExpect(jsonPath("$.orders.paidAmount").value(120000))
                 .andExpect(jsonPath("$.aiUsages[0].successRate").value(66.7))
+                .andExpect(jsonPath("$.aiUsages[0].totalTokens").value(5700))
                 .andExpect(jsonPath("$.series[0].date").value("2026-12-01"));
     }
 

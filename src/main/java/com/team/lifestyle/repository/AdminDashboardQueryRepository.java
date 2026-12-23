@@ -36,7 +36,7 @@ public class AdminDashboardQueryRepository {
     public record AiRow(String featureType, long requestCount, long callCount,
             long requestCompleted, long requestFailed, Double requestSeconds,
             long callCompleted, long callFailed, Double callSeconds,
-            BigDecimal cost, String costCurrency) {
+            Long totalTokens, BigDecimal cost, String costCurrency) {
     }
 
     // kind: M = 신규 회원, O = 주문, C = 취소, P = 결제액
@@ -103,6 +103,7 @@ public class AdminDashboardQueryRepository {
     }
 
     // AI 기능 유형별 (요청 시각 기준). 처리 시간 = 종료 시각 - 요청 시각 (초)
+    // 토큰(입력 + 출력)은 실제 AI 호출(CALL) 행만 더한다. 기록된 값이 하나도 없으면 SUM이 null이고, 그대로 null로 둔다 (0과 구분)
     public List<AiRow> aiUsages(LocalDateTime from, LocalDateTime to) {
         List<?> rows = range(entityManager.createNativeQuery("""
                 SELECT featureType,
@@ -116,6 +117,8 @@ public class AdminDashboardQueryRepository {
                        COUNT(*) FILTER (WHERE entryType = 'CALL' AND requestStatus = 'FAILED'),
                        AVG(EXTRACT(EPOCH FROM finishedAt - requestedAt))
                            FILTER (WHERE entryType = 'CALL' AND requestStatus = 'COMPLETED'),
+                       SUM(COALESCE(inputTokens, 0) + COALESCE(outputTokens, 0))
+                           FILTER (WHERE entryType = 'CALL' AND (inputTokens IS NOT NULL OR outputTokens IS NOT NULL)),
                        COALESCE(SUM(estimatedCost), 0),
                        MAX(costCurrency)
                   FROM tblAiUsage
@@ -125,7 +128,7 @@ public class AdminDashboardQueryRepository {
                 """), from, to).getResultList();
         return rows.stream().map(r -> (Object[]) r)
                 .map(r -> new AiRow((String) r[0], num(r[1]), num(r[2]), num(r[3]), num(r[4]), dbl(r[5]),
-                        num(r[6]), num(r[7]), dbl(r[8]), decimal(r[9]), (String) r[10]))
+                        num(r[6]), num(r[7]), dbl(r[8]), lng(r[9]), decimal(r[10]), (String) r[11]))
                 .toList();
     }
 
@@ -158,6 +161,10 @@ public class AdminDashboardQueryRepository {
 
     private static long num(Object value) {
         return value == null ? 0 : ((Number) value).longValue();
+    }
+
+    private static Long lng(Object value) {
+        return value == null ? null : ((Number) value).longValue();
     }
 
     private static Double dbl(Object value) {

@@ -76,7 +76,7 @@ class ReviewWriteServiceTest {
     // ---- 테스트 데이터 ----
 
     private MockMultipartFile image(String name) {
-        return new MockMultipartFile("images", name, "image/jpeg", new byte[] { 1, 2, 3 });
+        return new MockMultipartFile("images", name, "image/jpeg", new byte[] { (byte) 0xFF, (byte) 0xD8, (byte) 0xFF });
     }
 
     private ReviewCreateRequest createRequest(int rating, String content, MultipartFile... images) {
