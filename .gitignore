@@ -1,6 +1,9 @@
 HELP.md
 .gradle
 build/
+
+### QueryDSL Q클래스 (빌드할 때 자동 생성) ###
+src/main/generated/
 !gradle/wrapper/gradle-wrapper.jar
 !**/src/main/**/build/
 !**/src/test/**/build/
@@ -38,3 +41,4 @@ out/
 
 # Local Docker Compose credentials
 /.env
+*.env
