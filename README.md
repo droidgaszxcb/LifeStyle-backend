@@ -4,7 +4,7 @@
 
 
 - **프론트엔드 저장소:** [LifeStyle-frontend](https://github.com/hyeongjun123/LifeStyle-frontend)
-- **개발 기간:** 2026.12 (3주)
+- **개발 기간:** 2026.12.1 ~ 2026.12.24
 
 ## 주요 기능
 
