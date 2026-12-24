@@ -49,7 +49,7 @@ public class AdminProductController {
 
     @Operation(summary = "상품 목록",
             description = "saleStatus = ON_SALE / SOLD_OUT / STOPPED / DELETED (없으면 전부, 판매 중지·삭제 상품도 보임), "
-                    + "categoryId = 카테고리(상위면 하위까지), keyword = 상품명·브랜드·태그·카테고리. 최근 등록순. "
+                    + "categoryId = 카테고리(상위면 하위까지), keyword = 상품명·브랜드·태그·카테고리(여러 단어면 모두 맞는 상품). 최근 등록순. "
                     + "totalStock = 옵션 재고 합계(삭제된 옵션 제외)")
     @GetMapping("/products")
     public PageResponseDto<AdminProductSummaryDto> getProducts(
