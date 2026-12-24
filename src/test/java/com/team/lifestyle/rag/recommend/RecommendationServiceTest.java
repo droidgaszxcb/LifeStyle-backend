@@ -20,11 +20,12 @@ class RecommendationServiceTest {
     private ProductSearchService pss;
 
     String[] quests = {
-            "스웨터 추천좀",
-            "정장이 필요한데 상의, 하의 각각 6만원대 이하로 추천좀",
-            "슬렉스가 필요한데 같은 슬랙스지만 갈색, 검은색이 있는거로 추천좀",
-            "구두 추천좀",
-            "양복이필요한데상의하의각각6만원대이하로추천좀"
+            "바지 추천해 줘",
+            "baji chucheonhaejwo",
+            "Potesne mihi bracas commendare?",
+            "🛏️ 추천",
+            "갈색 슬랙스 추천좀",
+            "구두 추천좀"
     };
 
     @Test
